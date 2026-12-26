@@ -5,18 +5,14 @@ and it reads the passcode aloud, mixed with decoy digits, while you type it.
 
 ## TestFlight setup (once, all in a browser)
 
-1. <https://developer.apple.com/account/resources/identifiers>: add an App ID with an
-   explicit bundle ID such as `com.yourname.vault`. It needs no extra capabilities.
-2. <https://appstoreconnect.apple.com/apps>: add a new iOS app with that bundle ID.
-3. App Store Connect > Users and Access > Integrations: create a team API key with the
+1. App Store Connect > Users and Access > Integrations: create a team API key with the
    Admin role and download it. Apple lets you download it only once.
-4. GitHub repo > Settings > Secrets and variables > Actions:
-   - variables: `BUNDLE_ID`, `TEAM_ID` (Membership details in your developer account)
-   - secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (all the text in the .p8 file),
-     `MATCH_PASSWORD` (any long password; save a copy)
-
-Pushing the `testflight` branch builds and uploads. Then add yourself as an internal
-tester in App Store Connect > TestFlight. Keep the repo private.
+2. GitHub repo > Settings > Secrets and variables > Actions: add the secrets `ASC_KEY_ID`,
+   `ASC_ISSUER_ID` and `ASC_KEY_P8` (all the text in the .p8 file).
+3. Push the `testflight` branch. The first run registers the app ID, then stops.
+4. App Store Connect > Apps: add a new iOS app with bundle ID `com.dg21032.vault`.
+5. Run the TestFlight workflow again to build and upload, then add yourself as an internal
+   tester in App Store Connect > TestFlight. Keep the repo private.
 
 ## What else is here
 
