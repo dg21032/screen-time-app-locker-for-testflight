@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Screen Time vault</title>
+<meta name="claude:search" content="A vault that makes up and keeps an iPhone Screen Time passcode. The person lists apps they have limited, and must finish a challenge and a wait before the vault feeds them the code one key at a time, mixed with decoys. Shown as a large phone keypad on pink. Also known as an app blocker, passcode locker or digital timed safe.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffc4d0,#2b0a14);--ink:light-dark(#470c1c,#ffdbe2);--panel:light-dark(#fff,#3f1220);--red:light-dark(#cc1f3a,#ff6a80);--on:light-dark(#fff,#2b0a14);--soft:light-dark(#ffe4ea,#54192b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:auto;padding:28px 16px 64px}
+h1{font-size:clamp(32px,8vw,44px);line-height:1.05;margin:0 0 12px;text-wrap:balance}h2{font-size:22px;margin:32px 0 10px}p{margin:0 0 14px}
+section>h2:first-child{margin-top:0}section{background:var(--panel);border-radius:22px;padding:20px;margin:18px 0}
+button,input,select{font:inherit;color:inherit;min-height:48px;border-radius:14px;border:0}
+button{background:var(--red);color:var(--on);font-weight:700;padding:10px 20px;cursor:pointer}
+details{background:var(--soft);border-radius:14px;padding:12px 16px;margin-bottom:16px}summary{font-weight:700;cursor:pointer;min-height:28px}details ol{margin-top:12px}details button.quiet{background:var(--panel)}code{user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}button.quiet{background:var(--soft);color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+input,select{background:var(--soft);padding:8px 12px;width:100%;font-size:17px}
+label{display:block;margin:0 0 12px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0}.row>div{flex:1;overflow-wrap:anywhere}.row small{display:block}
+.svc{display:grid;grid-template-columns:minmax(0,1fr) 78px 92px 48px;gap:8px;margin-bottom:8px}.svc button{padding:0}@media(max-width:600px){.svc{grid-template-columns:1fr 1fr 48px;margin-bottom:18px}.svc input:first-child{grid-column:1/-1}}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}small{font-size:14px}ol{padding-left:22px;margin:0}li{margin-bottom:10px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:300px;margin:18px auto}
+.pad i{font-style:normal;font-weight:700;font-size:28px;aspect-ratio:1;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.pad i.on{background:var(--red);color:var(--on)}.pad i.wide{font-size:17px}.pad i.none{visibility:hidden}
+.big{font-size:34px;font-weight:700;text-align:center;line-height:1.1;margin:0}.clock{font-size:clamp(56px,18vw,96px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;margin:20px 0}
+.math{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;margin-bottom:8px;font-size:20px}
+#err{background:var(--red);color:var(--on);padding:12px 16px;border-radius:14px;margin-bottom:16px}#err:empty{display:none}
+.pick{user-select:none;-webkit-user-select:none;background:var(--soft);padding:14px;border-radius:14px}
+</style></head><body><main><div id="err" role="alert"></div><div id="app"><h1>Opening your vault…</h1></div></main>
+<script>{
+const app=document.getElementById('app'),err=document.getElementById('err');
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.flat().filter(k=>k!=null));return e};
+const btn=(text,onclick,quiet)=>el('button',{type:'button',textContent:text,className:quiet?'quiet':'',onclick});
+// Web pages can't open Settings screens, but Apple's Shortcuts app can, with this undocumented link.
+const LINK='prefs:root=SCREEN_TIME';
+const settings=()=>{const copy=btn('Copy the link',async()=>{try{await navigator.clipboard.writeText(LINK);copy.textContent='Copied'}catch{copy.textContent='Copy it by hand'}},true);
+  return el('details',{},el('summary',{textContent:'Make a button that opens Screen Time'}),el('ol',{},
+    el('li',{},'Copy this link: ',el('code',{textContent:LINK}),el('div',{className:'acts'},copy)),
+    ...['Open the Shortcuts app and tap + to make a new shortcut.','Search for Open URLs, add it, and paste the link in.','Press play. Allow it if asked. Screen Time should open.','Tap the shortcut\u2019s name, then Add to Home Screen.'].map(t=>el('li',{textContent:t}))))};
+const p=t=>el('p',{textContent:t}),h1=t=>el('h1',{textContent:t}),h2=t=>el('h2',{textContent:t});
+const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
+const OPEN_FOR=10*60e3; // how long a finished wait stays usable
+const PASSAGE='I am choosing to open this app right now. I set this lock because my time matters to me, and I can still close this page and do something better.';
+let V=null,ref=null,view='home',draft=null,play=null,quiz=null,ticker=0;
+
+const newCode=()=>{for(;;){const c=Array.from({length:4},()=>rnd(10)).join('');if(new Set(c).size>2&&!'01234567890 09876543210'.includes(c))return c}};
+// Real digits with wrong ones typed and deleted between them. Never reaches four
+// digits early, because iOS submits on the fourth.
+function scramble(code){const out=[];
+  [...code].forEach((d,i)=>{const n=i<3?rnd(4-i):0;for(let k=0;k<n;k++)out.push(String(rnd(10)));for(let k=0;k<n;k++)out.push('del');out.push(d)});
+  return out.length<8?scramble(code):out}
+const span=s=>{const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return [h&&h+' hr',m&&m+' min',x&&x+' sec'].filter(Boolean).join(' ')||'0 sec'};
+const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=s/3600|0,m=(s%3600)/60|0,z=n=>String(n).padStart(2,'0');return h?`${h}:${z(m)}:${z(s%60)}`:`${m}:${z(s%60)}`};
+const longest=()=>Math.max(...V.services.map(s=>s.wait));
+const request=()=>V.request&&Date.now()<V.request.ready+OPEN_FOR?V.request:null;
+const fail=e=>{err.textContent=e?.message?'That didn\u2019t save. Check your connection and try again.':String(e)};
+
+async function save(change){ // nothing on screen moves on until the vault is stored
+  const next=structuredClone(V??{});change(next);err.textContent='';
+  try{await ref.set(next);V=next;return true}catch(e){fail(e);return false}}
+const go=v=>{view=v;draw();scrollTo(0,0)};
+
+function keypad(key){const g=el('div',{className:'pad',ariaHidden:'true'});
+  for(const k of ['1','2','3','4','5','6','7','8','9','','0','del'])g.append(el('i',{textContent:k==='del'?'Delete':k,className:(k===key?'on ':'')+(k==='del'?'wide':k===''?'none':'')}));return g}
+
+// Runs a list of codes to type, one key at a time.
+function start(parts,done){play={parts,part:0,step:0,keys:scramble(parts[0].code),done};go('play')}
+function drawPlay(){const q=play,part=q.parts[q.part],key=q.keys[q.step];
+  if(key===undefined){const last=q.part===q.parts.length-1;
+    app.append(h1(part.after),el('div',{className:'acts'},
+      btn(last?(q.done.label):'Next',async()=>{if(!last){q.part++;q.step=0;q.keys=scramble(q.parts[q.part].code);go('play')}else if(await q.done.run()){play=null;go('home')}}),
+      btn('Type it again',()=>{q.step=0;q.keys=scramble(part.code);go('play')},true)));return}
+  app.append(h1(part.title),p('Some keys are decoys, so press Delete when told to. Keep going until the keys run out.'),
+    el('section',{},el('p',{className:'big',ariaLive:'polite',textContent:key==='del'?'Press Delete':'Press '+key}),keypad(key),
+      el('div',{className:'acts'},btn('Pressed it',()=>{q.step++;draw();app.querySelector('button')?.focus({preventScroll:true})}),btn('Start over',()=>{q.step=0;q.keys=scramble(part.code);draw()},true))))}
+
+function form(isNew){
+  draft??=isNew?{services:[{name:'Instagram',n:10,unit:60}],quiz:'math'}
+    :{services:V.services.map(s=>{const unit=s.wait%3600===0?3600:s.wait%60===0?60:1;return{name:s.name,n:s.wait/unit,unit}}),quiz:V.quiz};
+  const list=el('div');
+  const rows=()=>list.replaceChildren(...draft.services.map((s,i)=>el('div',{className:'svc'},
+    el('input',{id:'name'+i,value:s.name,placeholder:'App',ariaLabel:'App name',maxLength:40,oninput:e=>s.name=e.target.value}),
+    el('input',{id:'wait'+i,type:'number',inputMode:'numeric',min:1,value:s.n,ariaLabel:'Wait length',oninput:e=>s.n=+e.target.value}),
+    el('select',{id:'unit'+i,ariaLabel:'Wait unit',onchange:e=>s.unit=+e.target.value},[[1,'sec'],[60,'min'],[3600,'hr']].map(([v,t])=>el('option',{value:v,textContent:t,selected:v===s.unit}))),
+    el('button',{type:'button',className:'quiet',textContent:'\u00d7',ariaLabel:'Remove '+(s.name||'app'),disabled:draft.services.length<2,onclick(){draft.services.splice(i,1);rows()}}))));
+  rows();
+  return el('section',{},h2('Apps and waits'),list,btn('Add an app',()=>{draft.services.push({name:'',n:10,unit:60});rows()},true),
+    h2('Challenge before the wait'),el('select',{id:'quiz',ariaLabel:'Challenge',onchange:e=>draft.quiz=e.target.value},
+      [['math','Solve 5 math problems'],['type','Type a paragraph'],['none','No challenge, just wait']].map(([v,t])=>el('option',{value:v,textContent:t,selected:v===draft.quiz}))))}
+function readForm(){const services=draft.services.map(s=>({name:s.name.trim(),wait:Math.round(s.n*s.unit)}));
+  if(services.some(s=>!s.name))return fail('Give every app a name.');
+  if(services.some(s=>!(s.wait>=1&&s.wait<=7*86400)))return fail('Each wait must be between 1 second and 7 days.');
+  err.textContent='';return{services,quiz:draft.quiz}}
+
+function drawSetup(){app.append(h1('Lock your apps with a code you don\u2019t know'),
+  p('Screen Time blocks the apps. This vault makes up the passcode, keeps it, and makes you earn it.'),form(!V?.services),
+  el('section',{},h2('Do this on your iPhone first'),settings(),el('ol',{},
+    ['Open Settings, then Screen Time. You can also ask Siri to \u201copen Screen Time settings\u201d.','Tap App Limits, add a limit for each app above, and turn on Block at End of Limit.',
+     'Go back to Screen Time and tap Lock Screen Time Settings. It may be inside Passcode & Management.','Stop at the empty passcode screen and come back here.','If your iPhone then offers passcode recovery with your Apple Account, set it up. It\u2019s your way back in if you ever lose this vault.'].map(t=>el('li',{textContent:t}))),
+    p('Don\u2019t limit the app or browser you use to open this page, or you could lock yourself out of the vault.')),
+  btn('Make my passcode',async()=>{const f=readForm();if(!f)return;const code=V?.pending??newCode();
+    if(await save(n=>Object.assign(n,f,{pending:code,opens:0,skips:0,old:V?.old??[]}))){draft=null;setCode([])}}))}
+const setCode=before=>start([...before,{code:V.pending,title:'Set the new passcode',after:'Your iPhone should now ask for it again'},
+    {code:V.pending,title:'Enter it once more',after:'Did your iPhone accept the passcode?'}],
+  {label:'Yes, lock the vault',run:()=>save(n=>{if(n.code)n.old=[n.code,...n.old].slice(0,5);n.code=n.pending;delete n.pending;n.request=null;n.since=0})});
+
+function ask(target){quiz={target,sums:Array.from({length:5},()=>[12+rnd(87),3+rnd(7)])};if(V.quiz==='none')begin();else go('quiz')}
+async function begin(){const t=quiz.target,wait=t===-1?longest():V.services[t].wait,now=Date.now();
+  if(await save(n=>{n.request={name:t===-1?null:V.services[t].name,start:now,ready:now+wait*1e3}})){quiz=null;go('home')}}
+function drawQuiz(){const f=el('form',{onsubmit(e){e.preventDefault();
+    const ok=V.quiz==='math'?quiz.sums.every(([a,b],i)=>+f['a'+i].value===a*b&&f['a'+i].value!==''):f.text.value.replace(/\s+/g,' ').replace(/[\u2018\u2019]/g,"'").trim()===PASSAGE;
+    if(ok)begin();else fail(V.quiz==='math'?'At least one answer is wrong.':'That doesn\u2019t match yet. Check spelling and punctuation.')}});
+  if(V.quiz==='math')quiz.sums.forEach(([a,b],i)=>f.append(el('label',{className:'math'},`${a} \u00d7 ${b} =`,el('input',{name:'a'+i,id:'a'+i,inputMode:'numeric',autocomplete:'off'}))));
+  else f.append(el('p',{className:'pick',textContent:PASSAGE}),el('label',{},'Type it exactly',el('input',{name:'text',id:'text',autocomplete:'off',onpaste:e=>e.preventDefault()})));
+  f.append(el('div',{className:'acts'},el('button',{textContent:'Start my wait'}),btn('Never mind',()=>{quiz=null;err.textContent='';go('home')},true)));
+  app.append(h1('Earn it first'),el('section',{},f))}
+
+const stop=(counts)=>save(n=>{n.request=null;if(counts)n.skips++}).then(ok=>ok&&go('home'));
+function drawHome(){const r=request();
+  if(r){const label=r.name??'Changing the vault',face=el('div',{className:'clock',role:'timer'}),box=el('div',{className:'acts'});
+    app.append(h1(r.name?`Waiting to open ${label}`:label),face);
+    const note=p(''),paint=()=>{const now=Date.now(),ready=now>=r.ready;face.textContent=clock((ready?r.ready+OPEN_FOR:r.ready)-now);
+      note.textContent=ready?'Your wait is over. Use it before this runs out, or you\u2019ll have to wait again.':'You can close this page and the wait keeps running. It can\u2019t notify you, so set a timer if it\u2019s long.';
+      if(ready!==paint.was){paint.was=ready;box.replaceChildren(...!ready?[]:r.name?[btn('Give me the code',()=>unlock(V.code)),...[['Try the code I was changing to',V.pending],['Try my previous code',V.old[0]]].filter(x=>x[1]).map(([t,c])=>btn(t,()=>unlock(c),true))]
+        :[btn('Change apps and waits',()=>{draft=null;go('edit')}),btn('Make a new passcode',rotate,true)],btn(r.name?'I don\u2019t need it':'Cancel',()=>stop(!!r.name),true))}
+      if(!request()){clearInterval(ticker);draw()}};
+    app.append(note,box);paint();ticker=setInterval(paint,500);return}
+  app.append(h1('Your apps are locked'),el('section',{},V.services.map((s,i)=>el('div',{className:'row'},el('div',{},el('strong',{textContent:s.name}),el('small',{textContent:span(s.wait)+' wait'})),btn('Unlock',()=>ask(i))))),
+    p(`Opened ${V.opens} times. Walked away ${V.skips} times.`));
+  if((V.since??0)>=10)app.append(p(`You\u2019ve typed this passcode ${V.since} times. Change it before you learn it.`));
+  app.append(el('section',{},h2('Change the vault'),p(`Editing waits or getting a new passcode takes your longest wait, ${span(longest())}.`),btn('Ask to make changes',()=>ask(-1),true)),
+    p('iPhone has one Screen Time passcode, so a code you earn for one app also works on the others. Pick a similar wait for each.'))}
+const unlock=code=>start([{code,title:'Type this on the blocked app',after:'Choose how long to allow it'}],
+  {label:'Done, lock the vault',run:()=>save(n=>{n.request=null;n.opens++;n.since=(n.since??0)+1})});
+async function rotate(){const code=V.pending??newCode();if(!await save(n=>{n.pending=code}))return;
+  app.replaceChildren(h1('Change it on your iPhone'),el('section',{},p('In Settings, open Screen Time and tap Change Screen Time Passcode. It may be inside Passcode & Management.'),p('It asks for your current code first.'),settings()),
+    btn('I\u2019m on that screen',()=>setCode([{code:V.code,title:'Type your current passcode',after:'Your iPhone should now ask for a new passcode'}])));clearInterval(ticker)}
+function drawEdit(){app.append(h1('Change apps and waits'),form(false),el('div',{className:'acts'},
+  btn('Save',async()=>{if(!request()){fail('Your time to make changes ran out.');draft=null;return go('home')}const f=readForm();if(f&&await save(n=>Object.assign(n,f,{request:null}))){draft=null;go('home')}}),btn('Cancel',()=>{draft=null;err.textContent='';go('home')},true)))}
+
+function draw(){clearInterval(ticker);app.replaceChildren();
+  if(view==='play')drawPlay();else if(!V?.code)drawSetup();else({quiz:drawQuiz,edit:drawEdit}[view]??drawHome)()}
+
+async function boot(saved){
+  window.claude?.hot?.snapshot(()=>({draft}));draft=saved?.draft??null;
+  const slow=setTimeout(()=>fail('Still connecting. Make sure you\u2019re signed in to Claude.'),10000);
+  const [db,user]=await Promise.all([window.claude?.use('db'),window.claude?.use('user')]);
+  const id=user&&await user.id();clearTimeout(slow);
+  if(!db||!id){err.textContent='';return app.replaceChildren(h1('Sign in to open your vault'),p('The passcode is kept with your Claude account. Open this page while signed in.'))}
+  ref=db.doc(`data/users/${id}/vault`);
+  ref.onSnapshot(s=>{if(s.metadata?.fromCache&&!s.exists)return;const first=!boot.done;const next=s.exists?structuredClone(s.data()):null;
+    if(!first&&JSON.stringify(next)===JSON.stringify(V))return;V=next;boot.done=true;err.textContent='';if(first||view==='home'&&V?.code)draw()},()=>fail('Your vault couldn\u2019t be opened. Reload the page to try again.'))}
+const hot=window.claude?.hot;hot?.ready?hot.ready(boot):boot(hot?.data??{});
+}</script></body></html>

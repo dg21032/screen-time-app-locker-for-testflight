@@ -1,0 +1,194 @@
+import Foundation
+
+/// Everything the app and its extensions share, plus every rule about when a lock
+/// may open. No Screen Time types, so all of it is unit-testable.
+public struct AppState: Codable, Sendable {
+    // iOS caps monitored activities at 20 per app. We spend 1 on daily limits,
+    // up to 8 on schedules and up to 10 on pending relocks.
+    public static let maxWindows = 8
+    public static let maxUnlocked = 10
+    public static let maxLocks = 48
+    /// A finished wait must be used within this time, so opens can't be banked.
+    public static let claimWindow: TimeInterval = 30 * 60
+    public static let editWindow: TimeInterval = 10 * 60
+
+    public private(set) var locks: [Lock] = []
+    public private(set) var runtime: [UUID: Runtime] = [:]
+    public private(set) var events: [LogEvent] = []
+    public var dailyGoal = 5
+    public var startedAt: Date
+    /// Lock the shield asked the app to show next.
+    public var routeLockID: UUID?
+
+    public init(startedAt: Date = Date()) { self.startedAt = startedAt }
+
+    public static func dayKey(_ date: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return "\(c.year!)-\(c.month!)-\(c.day!)"
+    }
+
+    public func lock(_ id: UUID) throws -> Lock {
+        guard let lock = locks.first(where: { $0.id == id }) else { throw LockError.notFound }
+        return lock
+    }
+
+    // MARK: Queries
+
+    private func ruleIsBlocking(_ lock: Lock, now: Date, calendar: Calendar) -> Bool {
+        guard lock.enabled else { return false }
+        switch lock.rule {
+        case .always: return true
+        case .dailyLimit: return runtime[lock.id]?.limitReachedDay == Self.dayKey(now, calendar: calendar)
+        case .schedule(let window): return window.contains(now, calendar: calendar)
+        }
+    }
+
+    public func isUnlocked(_ id: UUID, now: Date) -> Bool {
+        (runtime[id]?.unlockedUntil).map { $0 > now } ?? false
+    }
+
+    public func shouldShield(_ lock: Lock, now: Date, calendar: Calendar) -> Bool {
+        ruleIsBlocking(lock, now: now, calendar: calendar) && !isUnlocked(lock.id, now: now)
+    }
+
+    public func request(_ id: UUID, now: Date) -> WaitRequest? {
+        guard let r = runtime[id]?.request, now < r.readyAt + Self.claimWindow else { return nil }
+        return r
+    }
+
+    public func status(_ lock: Lock, now: Date, calendar: Calendar) -> LockStatus {
+        if let r = request(lock.id, now: now) { return now >= r.readyAt ? .ready(r) : .waiting(r) }
+        guard lock.enabled else { return .off }
+        if isUnlocked(lock.id, now: now) { return .unlocked(until: runtime[lock.id]!.unlockedUntil!) }
+        return ruleIsBlocking(lock, now: now, calendar: calendar) ? .locked : .idle
+    }
+
+    public func canEdit(_ id: UUID, now: Date) -> Bool {
+        (runtime[id]?.editableUntil).map { $0 > now } ?? false
+    }
+
+    public func opensToday(_ id: UUID? = nil, now: Date, calendar: Calendar) -> Int {
+        opens(on: now, id: id, calendar: calendar)
+    }
+
+    private func opens(on day: Date, id: UUID?, calendar: Calendar) -> Int {
+        events.filter {
+            $0.kind == .opened && (id == nil || $0.lockID == id)
+                && calendar.isDate($0.date, inSameDayAs: day)
+        }.count
+    }
+
+    public func opensLeft(_ lock: Lock, now: Date, calendar: Calendar) -> Int? {
+        lock.dailyOpens.map { max(0, $0 - opensToday(lock.id, now: now, calendar: calendar)) }
+    }
+
+    /// Consecutive days, ending today, that stayed within the daily goal.
+    public func streak(now: Date, calendar: Calendar) -> Int {
+        let first = calendar.startOfDay(for: startedAt)
+        var day = calendar.startOfDay(for: now), count = 0
+        while day >= first, opens(on: day, id: nil, calendar: calendar) <= dailyGoal {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = previous
+        }
+        return count
+    }
+
+    // MARK: Changes
+
+    public mutating func add(_ lock: Lock, now: Date) throws {
+        guard locks.count < Self.maxLocks else { throw LockError.tooManyLocks }
+        try validate(locks + [lock], changed: lock)
+        locks.append(lock)
+        var r = Runtime()
+        r.editableUntil = now + Self.editWindow // a moment to fix mistakes
+        runtime[lock.id] = r
+    }
+
+    public mutating func update(_ lock: Lock, now: Date) throws {
+        guard let i = locks.firstIndex(where: { $0.id == lock.id }) else { throw LockError.notFound }
+        guard canEdit(lock.id, now: now) else { throw LockError.notEditable }
+        var next = locks
+        next[i] = lock
+        try validate(next, changed: lock)
+        // Usage is re-measured against the new limit, including time already spent today.
+        if locks[i].rule != lock.rule || locks[i].selection != lock.selection {
+            runtime[lock.id]?.limitReachedDay = nil
+        }
+        locks = next
+    }
+
+    public mutating func delete(_ id: UUID, now: Date) throws {
+        _ = try lock(id)
+        guard canEdit(id, now: now) else { throw LockError.notEditable }
+        locks.removeAll { $0.id == id }
+        runtime[id] = nil
+    }
+
+    private func validate(_ all: [Lock], changed: Lock) throws {
+        if case .schedule(let w) = changed.rule {
+            guard w.lengthMinutes >= 15 else { throw LockError.windowTooShort }
+            guard !w.weekdays.isEmpty else { throw LockError.emptyWindow }
+        }
+        guard Self.windows(in: all).count <= Self.maxWindows else { throw LockError.tooManyWindows }
+    }
+
+    /// Distinct start/end pairs in use. Locks with the same hours share one monitor.
+    public static func windows(in locks: [Lock]) -> Set<[Int]> {
+        Set(locks.compactMap {
+            guard $0.enabled, case .schedule(let w) = $0.rule else { return nil }
+            return [w.startMinute, w.endMinute]
+        })
+    }
+
+    /// Starts the wait, or returns the one already running for the same purpose.
+    @discardableResult
+    public mutating func startWait(_ id: UUID, purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest {
+        let lock = try lock(id)
+        if let existing = request(id, now: now), existing.purpose == purpose { return existing }
+        if purpose == .open, opensLeft(lock, now: now, calendar: calendar) == 0 { throw LockError.noOpensLeft }
+        let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: now + TimeInterval(lock.waitSeconds))
+        runtime[id, default: Runtime()].request = r
+        return r
+    }
+
+    /// Walking away from an open counts as a win; backing out of an edit doesn't.
+    public mutating func cancelWait(_ id: UUID, now: Date) {
+        if request(id, now: now)?.purpose == .open { log(id, .resisted, minutes: 0, intention: nil, now: now) }
+        runtime[id]?.request = nil
+    }
+
+    /// Uses a finished wait to open the lock. Returns when it relocks.
+    public mutating func open(_ id: UUID, minutes: Int, intention: String?, now: Date, calendar: Calendar) throws -> Date {
+        let lock = try lock(id)
+        guard let r = request(id, now: now), r.purpose == .open, now >= r.readyAt else { throw LockError.notReady }
+        if opensLeft(lock, now: now, calendar: calendar) == 0 { throw LockError.noOpensLeft }
+        guard locks.filter({ isUnlocked($0.id, now: now) && $0.id != id }).count < Self.maxUnlocked else {
+            throw LockError.tooManyUnlocked
+        }
+        let length = min(max(1, minutes), lock.maxSessionMinutes)
+        let until = now + TimeInterval(length * 60)
+        runtime[id]?.request = nil
+        runtime[id]?.unlockedUntil = until
+        log(id, .opened, minutes: length, intention: intention, now: now)
+        return until
+    }
+
+    public mutating func beginEdit(_ id: UUID, now: Date) throws {
+        guard let r = request(id, now: now), r.purpose == .edit, now >= r.readyAt else { throw LockError.notReady }
+        runtime[id]?.request = nil
+        runtime[id]?.editableUntil = now + Self.editWindow
+    }
+
+    public mutating func relock(_ id: UUID) { runtime[id]?.unlockedUntil = nil }
+
+    public mutating func limitReached(_ id: UUID, now: Date, calendar: Calendar) {
+        guard let lock = try? lock(id), case .dailyLimit = lock.rule else { return }
+        runtime[id, default: Runtime()].limitReachedDay = Self.dayKey(now, calendar: calendar)
+    }
+
+    private mutating func log(_ id: UUID, _ kind: LogEvent.Kind, minutes: Int, intention: String?, now: Date) {
+        events.append(LogEvent(date: now, lockID: id, kind: kind, minutes: minutes, intention: intention))
+        events.removeAll { $0.date < now - 400 * 86400 }
+    }
+}
