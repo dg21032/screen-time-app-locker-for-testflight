@@ -31,6 +31,7 @@ platform :ios do
     ENV["MATCH_PASSWORD"] = Digest::SHA256.hexdigest("match:" + key)
     match(
       type: "appstore",
+      readonly: false, # setup_ci turns this on, which would block the first certificate
       app_identifier: id,
       team_id: ENV["TEAM_ID"],
       storage_mode: "git",
