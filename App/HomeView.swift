@@ -1,102 +1,113 @@
+import LockCore
 import SwiftUI
-import VaultCore
 
 struct HomeView: View {
     @EnvironmentObject private var model: Model
-    let vault: Vault
-    @State private var asking: Ask?
-    @State private var job: CodeJob?
-    @State private var editing = false
-
-    struct Ask: Identifiable {
-        let id = UUID()
-        let service: Service?
-    }
+    @State private var adding = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $model.path) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 List {
-                    if let request = vault.request(now: context.date) {
-                        waiting(request, now: context.date)
-                    } else {
-                        locked
-                    }
-                }
-            }
-            .navigationTitle("Vault")
-        }
-        .sheet(item: $asking) { ChallengeView(challenge: vault.challenge, service: $0.service) }
-        .sheet(item: $job) { CodeView(job: $0) }
-        .sheet(isPresented: $editing) { EditView(draft: Draft(vault)) }
-    }
-
-    @ViewBuilder private var locked: some View {
-        Section("Locked apps") {
-            ForEach(vault.services) { service in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(service.name).font(.headline)
-                        Text("\(waitText(service.wait)) wait").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Unlock") { ask(service) }.buttonStyle(.borderedProminent)
-                }
-            }
-        }
-        Section {
-            LabeledContent("Opened", value: "\(vault.opens)")
-            LabeledContent("Walked away", value: "\(vault.skips)")
-        }
-        Section {
-            Button("Change waits or passcode") { ask(nil) }
-        } footer: {
-            Text(vault.usesOfCode >= 10
-                 ? "You've typed this passcode \(vault.usesOfCode) times. Change it before you learn it."
-                 : "Changes take your longest wait, \(waitText(vault.longestWait)).")
-        }
-    }
-
-    @ViewBuilder private func waiting(_ request: Request, now: Date) -> some View {
-        let ready = now >= request.ready
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(request.service.map { "Opening \($0)" } ?? "Changing the vault").font(.headline)
-                Text(timerInterval: now...max(now, ready ? request.expires : request.ready), countsDown: true)
-                    .font(.system(size: 64, weight: .bold)).monospacedDigit()
-                Text(ready ? "Your wait is over. Use it before this runs out."
-                           : "You can close the app. You'll get a notification when it's ready.")
-                    .foregroundStyle(.secondary)
-            }.padding(.vertical, 8)
-        }
-        Section {
-            if ready, request.service != nil {
-                Button("Give me the code") { unlock(0) }
-                if vault.pending != nil || !vault.previous.isEmpty {
-                    Menu("The code didn't work") {
-                        ForEach(1..<((try? vault.codes(now: now).count) ?? 1), id: \.self) { i in
-                            Button("Try saved code \(i + 1)") { unlock(i) }
+                    Section { TodayView(state: model.state, now: context.date) }
+                    Section("Locks") {
+                        ForEach(model.state.locks) { lock in
+                            NavigationLink(value: lock.id) {
+                                LockRow(lock: lock, status: model.state.status(lock, now: context.date, calendar: .current),
+                                        now: context.date)
+                            }
                         }
+                        Button { adding = true } label: { Label("Add a lock", systemImage: "plus") }
                     }
-                }
-            } else if ready {
-                Button("Change apps and waits") { editing = true }
-                Button("Set a new passcode") {
-                    guard let current = vault.code,
-                          let new = model.change({ try $0.beginNewCode(now: Date()) }) else { return }
-                    job = .setCode(new, current: current)
+                    Section {
+                        Stepper("Daily goal: \(model.state.dailyGoal) opens", value: Binding(
+                            get: { model.state.dailyGoal },
+                            set: { goal in model.attempt { try Engine.file.update { $0.dailyGoal = goal } } }), in: 0...100)
+                    } footer: { Text("Your streak counts days in a row at or under this goal.") }
                 }
             }
-            Button(request.service == nil ? "Cancel" : "I don't need it") { model.cancelWait() }
+            .navigationTitle("Holdfast")
+            .navigationDestination(for: UUID.self) { LockView(id: $0) }
+            .sheet(isPresented: $adding) { EditorView(lock: nil) }
+        }
+    }
+}
+
+private struct TodayView: View {
+    let state: AppState
+    let now: Date
+
+    var body: some View {
+        let today = state.events.filter { Calendar.current.isDate($0.date, inSameDayAs: now) }
+        HStack {
+            stat("\(state.opensToday(now: now, calendar: .current))", "opens today")
+            stat("\(today.filter { $0.kind == .resisted }.count)", "walked away")
+            stat("\(state.streak(now: now, calendar: .current))", "day streak")
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(value).font(.title.bold().monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct LockRow: View {
+    let lock: Lock
+    let status: LockStatus
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).foregroundStyle(.tint).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(lock.name).font(.headline)
+                Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
         }
     }
 
-    private func ask(_ service: Service?) {
-        if vault.challenge == .none { model.startWait(for: service) } else { asking = Ask(service: service) }
+    private var icon: String {
+        switch status {
+        case .unlocked, .idle, .off: "lock.open"
+        case .waiting: "hourglass"
+        case .ready: "checkmark.circle.fill"
+        case .locked: "lock.fill"
+        }
     }
 
-    private func unlock(_ index: Int) {
-        guard let codes = model.change({ try $0.codes(now: Date()) }), codes.indices.contains(index) else { return }
-        job = .unlock(codes[index])
+    private var detail: String {
+        switch status {
+        case .off: "Turned off"
+        case .idle: "\(lock.rule.summary), not blocking now"
+        case .locked: "Locked, \(waitText(lock.waitSeconds)) wait"
+        case .waiting(let r): "Ready in \(countdown(to: r.readyAt, now: now))"
+        case .ready(let r): r.purpose == .open ? "Ready to open" : "Ready to edit"
+        case .unlocked(let until): "Open for \(countdown(to: until, now: now))"
+        }
+    }
+}
+
+func countdown(to date: Date, now: Date) -> String {
+    let left = Int(max(0, date.timeIntervalSince(now)).rounded(.up))
+    return Duration.seconds(left).formatted(.time(pattern: left >= 3600 ? .hourMinuteSecond : .minuteSecond))
+}
+
+extension Rule {
+    var summary: String {
+        switch self {
+        case .always: return "Always locked"
+        case .dailyLimit(let m): return "Locks after \(waitText(m * 60)) a day"
+        case .schedule(let w): return "Locks \(clock(w.startMinute)) to \(clock(w.endMinute))"
+        }
+    }
+    private func clock(_ minute: Int) -> String {
+        Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date())!
+            .formatted(date: .omitted, time: .shortened)
     }
 }

@@ -17,10 +17,22 @@ platform :ios do
     )
 
     id = ENV.fetch("BUNDLE_ID")
-    bundle = Spaceship::ConnectAPI::BundleId.find(id) ||
-             Spaceship::ConnectAPI::BundleId.create(name: "Vault", platform: "IOS", identifier: id)
-    ENV["TEAM_ID"] = bundle.seed_id
-    UI.success("App ID #{id} is registered.")
+    ids = [id, "#{id}.monitor", "#{id}.shieldconfig", "#{id}.shieldaction"]
+    ids.each do |app_id|
+      bundle = Spaceship::ConnectAPI::BundleId.find(app_id) ||
+               Spaceship::ConnectAPI::BundleId.create(name: "Holdfast #{app_id.delete_prefix(id).delete('.')}".strip, platform: "IOS", identifier: app_id)
+      ENV["TEAM_ID"] = bundle.seed_id
+      enabled = bundle.get_capabilities.map(&:capability_type)
+      %w[APP_GROUPS FAMILY_CONTROLS].each do |capability|
+        next if enabled.include?(capability)
+        begin
+          bundle.create_capability(capability)
+        rescue StandardError => e
+          UI.important("Couldn't enable #{capability} for #{app_id}: #{e.message}")
+        end
+      end
+    end
+    UI.success("App IDs are registered: #{ids.join(', ')}")
     unless Spaceship::ConnectAPI::App.find(id)
       UI.user_error!("Now create the app in App Store Connect with bundle ID #{id}, then run this again.")
     end
@@ -32,17 +44,25 @@ platform :ios do
     match(
       type: "appstore",
       readonly: false, # setup_ci turns this on, which would block the first certificate
-      app_identifier: id,
+      app_identifier: ids,
+      force: true, # pick up capability changes made in the developer portal
       team_id: ENV["TEAM_ID"],
       storage_mode: "git",
       git_url: "https://github.com/#{ENV.fetch('GITHUB_REPOSITORY')}.git",
       git_branch: "signing",
       git_basic_authorization: Base64.strict_encode64("x-access-token:#{ENV.fetch('GITHUB_TOKEN')}")
     )
+    missing = ids.flat_map do |app_id|
+      profile = File.binread(ENV.fetch("sigh_#{app_id}_appstore_profile-path"))
+      [("#{app_id}: Family Controls (Distribution)" unless profile.include?("com.apple.developer.family-controls")),
+       ("#{app_id}: App Group group.#{id}" unless profile.include?("<string>group.#{id}</string>"))].compact
+    end
+    UI.user_error!("Still needed in the Apple developer portal:\n#{missing.join("\n")}") unless missing.empty?
+
     sh("cd .. && xcodegen")
     build_app(
-      project: "Vault.xcodeproj",
-      scheme: "Vault",
+      project: "Holdfast.xcodeproj",
+      scheme: "Holdfast",
       export_method: "app-store",
       xcargs: "CURRENT_PROJECT_VERSION=#{ENV.fetch('GITHUB_RUN_NUMBER')}"
     )

@@ -1,21 +1,49 @@
-# screen-time-app-locker-for-testflight
+# Holdfast
 
-Keeps an iPhone Screen Time passcode you don't know. Finish a challenge and a wait,
-and it reads the passcode aloud, mixed with decoy digits, while you type it.
+An iPhone app (iOS 17.4+) that locks apps, categories and websites with Apple's
+Screen Time API. Opening a lock means waiting for a time you choose.
 
-## TestFlight setup (once, all in a browser)
+- As many as 48 locks, each always on, after a daily time limit, or on a schedule
+- Custom wait, session length and opens per day for each lock
+- Editing or deleting a lock takes the same wait as opening it
+- Breathing timer, optional intention, daily goal, streak, and "walked away" count
 
-1. App Store Connect > Users and Access > Integrations: create a team API key with the
-   Admin role and download it. Apple lets you download it only once.
-2. GitHub repo > Settings > Secrets and variables > Actions: add the secrets `ASC_KEY_ID`,
-   `ASC_ISSUER_ID` and `ASC_KEY_P8` (all the text in the .p8 file).
-3. Push the `testflight` branch. The first run registers the app ID, then stops.
-4. App Store Connect > Apps: add a new iOS app with bundle ID `com.dg21032.vault`.
-5. Run the TestFlight workflow again to build and upload, then add yourself as an internal
-   tester in App Store Connect > TestFlight. Keep the repo private.
+`LockCore` holds the rules and tests (`swift test --package-path LockCore`),
+`Shared/Engine.swift` applies them to iOS, and `Extensions` contains the background
+monitor and the lock screen shown over blocked apps.
 
-## What else is here
+## Run it on your own iPhone
 
-- `web-vault/`: the same idea as a web page, hosted as a Claude artifact.
-- `holdfast/`: a separate app that blocks apps itself with Apple's Screen Time API. It needs
-  Apple's Family Controls approval for TestFlight. Its workflows don't run from this folder.
+Needs a Mac with Xcode 26.5 or later and a paid Apple Developer Program membership.
+It doesn't need Family Controls distribution approval, TestFlight or App Store Connect.
+
+1. In Xcode > Settings > Accounts, sign in with your Apple account.
+2. Connect the iPhone and turn on Settings > Privacy & Security > Developer Mode.
+3. Run `./run-on-iphone.sh com.yourname.holdfast TEAMID` (the Team ID is under
+   Membership details at <https://developer.apple.com/account>).
+4. Pick your iPhone at the top of Xcode and press Run. Xcode registers the phone,
+   App IDs, App Group and signing for you.
+
+The app keeps working unplugged. Press Run again when its development profile expires.
+
+## TestFlight
+
+Pushing the `testflight` branch signs, builds and uploads as `com.dg21032.vault`, using the
+`ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` repo secrets. The job registers the app IDs and
+stops with a list if Apple's portal still needs something. Two things only the account
+holder can do there:
+
+1. Get [Family Controls distribution](https://developer.apple.com/contact/request/family-controls-distribution)
+   approved for the app and its three extensions.
+2. Create the App Group `group.com.dg21032.vault` and select it on all four app IDs.
+
+## Limits set by iOS
+
+- Each lock holds up to 50 individual apps and 50 sites; whole categories count separately.
+- At most 8 different schedules, and 10 locks open at once.
+- Deleting the app or turning off its Screen Time access removes every lock.
+
+## Other folders
+
+- `vault-app/`: an earlier app that keeps a Screen Time passcode for you.
+- `web-vault/`: the same passcode idea as a web page.

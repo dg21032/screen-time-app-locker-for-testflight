@@ -10,12 +10,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     env:
-      BUNDLE_ID: ${{ vars.BUNDLE_ID }}
-      TEAM_ID: ${{ vars.TEAM_ID }}
+      BUNDLE_ID: com.dg21032.vault
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
-      - run: brew install xcodegen && xcodegen
+      - run: brew install xcodegen
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
       - run: bundle exec fastlane beta
@@ -23,5 +22,4 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}

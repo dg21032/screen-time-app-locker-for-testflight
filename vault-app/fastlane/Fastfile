@@ -1,0 +1,51 @@
+require "base64"
+require "digest"
+
+default_platform(:ios)
+
+platform :ios do
+  desc "Register the app ID if needed, then sign, build and upload to TestFlight"
+  lane :beta do
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8].each do |name|
+      UI.user_error!("Add the #{name} secret in the GitHub repo settings.") if ENV[name].to_s.strip.empty?
+    end
+    setup_ci
+    key = ENV["ASC_KEY_P8"].strip + "\n"
+    app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"].strip, issuer_id: ENV["ASC_ISSUER_ID"].strip, key_content: key)
+    Spaceship::ConnectAPI.token ||= Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"].strip, issuer_id: ENV["ASC_ISSUER_ID"].strip, key: key
+    )
+
+    id = ENV.fetch("BUNDLE_ID")
+    bundle = Spaceship::ConnectAPI::BundleId.find(id) ||
+             Spaceship::ConnectAPI::BundleId.create(name: "Vault", platform: "IOS", identifier: id)
+    ENV["TEAM_ID"] = bundle.seed_id
+    UI.success("App ID #{id} is registered.")
+    unless Spaceship::ConnectAPI::App.find(id)
+      UI.user_error!("Now create the app in App Store Connect with bundle ID #{id}, then run this again.")
+    end
+
+    # Creates the certificate and profile on the first run, then reuses them. They are
+    # stored encrypted on the `signing` branch. The password comes from the API key, so
+    # after replacing the key, delete that branch and revoke the old certificate.
+    ENV["MATCH_PASSWORD"] = Digest::SHA256.hexdigest("match:" + key)
+    match(
+      type: "appstore",
+      readonly: false, # setup_ci turns this on, which would block the first certificate
+      app_identifier: id,
+      team_id: ENV["TEAM_ID"],
+      storage_mode: "git",
+      git_url: "https://github.com/#{ENV.fetch('GITHUB_REPOSITORY')}.git",
+      git_branch: "signing",
+      git_basic_authorization: Base64.strict_encode64("x-access-token:#{ENV.fetch('GITHUB_TOKEN')}")
+    )
+    sh("cd .. && xcodegen")
+    build_app(
+      project: "Vault.xcodeproj",
+      scheme: "Vault",
+      export_method: "app-store",
+      xcargs: "CURRENT_PROJECT_VERSION=#{ENV.fetch('GITHUB_RUN_NUMBER')}"
+    )
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+end
