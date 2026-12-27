@@ -1,6 +1,8 @@
-name: Game Center setup
+name: App Store Connect setup
 # Only talks to App Store Connect, so it needs no Mac. By hand only, and safe to run again.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs: { lane: { type: choice, options: [public_beta, game_center], required: true } }
 permissions: { contents: read }
 jobs:
   setup:
@@ -11,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
-      - run: ruby fastlane/quietly.rb bundle exec fastlane game_center
+      - run: ruby fastlane/quietly.rb bundle exec fastlane ${{ inputs.lane }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

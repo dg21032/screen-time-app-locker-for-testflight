@@ -1,0 +1,18 @@
+No account or sign-in is needed. Please test on an iPhone, because Screen Time restrictions don't work in the simulator.
+
+What it does: Holdfast lets a person limit their own apps with Apple's Screen Time API (FamilyControls with individual authorization, ManagedSettings and DeviceActivity). It is for the person's own iPhone, not for monitoring anyone else.
+
+How to test:
+1. Open Holdfast, tap Get started and allow Screen Time access.
+2. Tap to lock apps, choose any app and keep the "Wait" challenge at 30 seconds. Save.
+3. Go to the Home Screen and open that app. A Holdfast screen covers it.
+4. Return to Holdfast, tap Open on the lock and stay on the breathing timer until it ends. Tap Continue. The app is now open for the time you chose, then locks again.
+
+Optional parts:
+- Camera: only used to count squats and push-ups. Video is processed on the device and never saved. Without permission, math problems are offered instead.
+- Motion: only used to count steps for the walking challenge.
+- Learn: uses Apple's on-device Foundation Models, so it needs iOS 26 and Apple Intelligence. Without them, math problems are offered instead.
+- Notes: PDFs and photos the person picks are read on the device with PDFKit and Vision.
+- Friends: off until the person taps Connect Game Center. It shares totals only, never which apps are locked.
+
+To remove everything: open a lock in Holdfast, wait 10 seconds to change it, then delete it. Screen Time access can also be turned off in Settings.

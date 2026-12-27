@@ -1,0 +1,16 @@
+Holdfast makes opening a distracting app take effort.
+
+Pick the apps, categories or websites that pull you in, then choose what it takes to open them:
+
+• Wait: follow a slow breathing timer
+• Math: solve a few problems
+• Learn: take a short lesson and answer a question about it
+• Move: walk, squat or do push-ups
+
+Leave halfway and the app stays locked. You choose how many opens you get each day and how long each one lasts.
+
+Studying for something? Add a PDF or photos of your notes, and Holdfast turns them into lessons and reviews. You can also connect with friends through Game Center and see how each other's day is going.
+
+Lessons are written by Apple's on-device AI, so they need iOS 26 and an iPhone with Apple Intelligence. They can get facts wrong. Everything else works on iOS 17.4 or later.
+
+Your locks, notes and answers stay on your iPhone. Friends only see totals, and only if you connect.
