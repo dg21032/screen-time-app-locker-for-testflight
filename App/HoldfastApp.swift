@@ -32,7 +32,7 @@ struct HoldfastApp: App {
             }
             .onReceive(AuthorizationCenter.shared.$authorizationStatus) { status in
                 let approved = status == .approved
-                guard approved != model.authorized else { return }
+                guard approved != model.authorized, !Engine.isDemo else { return }
                 model.authorized = approved
                 if approved { model.becameActive() }
             }

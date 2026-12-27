@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreMotion
 import LockCore
 import SwiftUI
@@ -26,13 +26,13 @@ final class StepWatcher: ObservableObject {
 }
 
 /// Counts reps with the front camera. Frames are looked at once and never saved.
-final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     @MainActor @Published private(set) var count = 0
     @MainActor @Published private(set) var seesBody = false
     @MainActor @Published private(set) var unavailable = false
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "reps")
-    private var counter: RepCounter
+    private var counter: RepCounter // only touched on `queue`
 
     init(kind: MoveKind) { counter = RepCounter(kind: kind) }
 

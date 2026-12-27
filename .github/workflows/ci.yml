@@ -4,24 +4,35 @@ on:
   pull_request:
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
-  test:
+  rules:
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path LockCore
+  tap:
+    name: tap-${{ matrix.part }}
     runs-on: macos-26
     timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
-      - run: swift test --package-path LockCore
-      - name: Is Apple's on-device model available here?
-        run: |
-          printf 'import FoundationModels\nprint("AI:", SystemLanguageModel.default.availability)\n' > "$RUNNER_TEMP/ai.swift"
-          swift "$RUNNER_TEMP/ai.swift" || true
       - run: brew install xcodegen && xcodegen
       - name: Tap through the app in a simulator
         run: |
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$id" # starts up while the app builds
+          # Part 1 runs these and part 2 runs everything else, so a new test can't be missed.
+          flag=$([ ${{ matrix.part }} = 1 ] && echo -only-testing || echo -skip-testing)
+          tests=()
+          for t in testLearningRejectsNonsenseAndThenOpens testMissingCameraOrAIMeansHardMathNotAFreePass testEditorOffersEveryChallenge; do
+            tests+=("$flag:HoldfastUITests/HoldfastUITests/$t")
+          done
           xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
-            -destination "id=$id" CODE_SIGNING_ALLOWED=NO
+            -destination "id=$id" "${tests[@]}" CODE_SIGNING_ALLOWED=NO
   build:
     runs-on: macos-26
     timeout-minutes: 30

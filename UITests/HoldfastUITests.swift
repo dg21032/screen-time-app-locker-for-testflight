@@ -10,7 +10,11 @@ final class HoldfastUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-demo", "app"] + extra
         app.launch()
-        XCTAssertTrue(app.staticTexts["Waiting"].waitForExistence(timeout: 20))
+        XCTAssertTrue(card("Waiting").waitForExistence(timeout: 20), app.debugDescription)
+    }
+    /// A lock's name and status read as one button.
+    func card(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
     }
     /// Locks are listed in the order Waiting, Numbers, Lesson, Squats.
     func open(_ index: Int) {
@@ -27,7 +31,7 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Lock it now"].waitForExistence(timeout: 5), line: line)
     }
     func expectNothingOpen(_ line: UInt = #line) {
-        XCTAssertTrue(app.staticTexts["Waiting"].waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(card("Waiting").waitForExistence(timeout: 5), line: line)
         XCTAssertFalse(app.buttons["Lock it now"].exists, line: line)
     }
 
