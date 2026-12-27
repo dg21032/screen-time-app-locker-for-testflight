@@ -3,6 +3,10 @@ import LockCore
 import ManagedSettings
 import SwiftUI
 
+private extension Lock {
+    var isTimer: Bool { if case .timer = challenge { true } else { false } }
+}
+
 struct LockView: View {
     @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
@@ -20,9 +24,7 @@ struct LockView: View {
                             row("Locked", lock.enabled ? lock.rule.summary : "Turned off")
                             row("To open", lock.challenge.short)
                             row("Opens for", "Up to \(waitText(lock.maxSessionMinutes * 60))")
-                            if let left = model.state.opensLeft(lock, now: now, calendar: .current) {
-                                row("Opens left today", "\(left)")
-                            }
+                            row("Opens left today", "\(model.state.opensLeft(lock, now: now, calendar: .current)) of \(lock.opensPerDay)")
                             OpenButton(lock: lock, status: status, now: now)
                         }
                         if let s = lock.activitySelection { apps(s) }
@@ -65,7 +67,7 @@ struct LockView: View {
                 Button("Delete lock", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity, minHeight: 44)
             } else {
                 Text("Want to change or delete it?").font(.headline)
-                Text("You'll do the same challenge first, so you can't switch it off on impulse.")
+                Text("You'll go through \(waitText(lock.waitSeconds)) of waiting\(lock.isTimer ? "" : " and the lock's challenge") first, then you can save one change.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 BigButton(title: "Change this lock", prominent: false) { model.begin([id], purpose: .edit) }
             }

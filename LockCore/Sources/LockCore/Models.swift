@@ -45,7 +45,10 @@ public struct Lock: Codable, Identifiable, Hashable, Sendable {
     public var waitSeconds: Int
     public var maxSessionMinutes: Int
     /// Opens allowed per day; nil means no cap.
-    public var dailyOpens: Int?
+    /// nil only in locks from earlier builds, where a limit was optional.
+    private var dailyOpens: Int?
+    public static let defaultOpens = 3
+    public var opensPerDay: Int { dailyOpens ?? Self.defaultOpens }
     public var enabled: Bool
     /// nil means a timer of `waitSeconds`, which is all the first builds had.
     public var task: Challenge?
@@ -53,14 +56,14 @@ public struct Lock: Codable, Identifiable, Hashable, Sendable {
 
     public init(id: UUID = UUID(), name: String, selection: Data, rule: Rule = .always,
                 waitSeconds: Int = 60, maxSessionMinutes: Int = 15,
-                dailyOpens: Int? = nil, enabled: Bool = true, task: Challenge? = nil) {
+                opensPerDay: Int = Lock.defaultOpens, enabled: Bool = true, task: Challenge? = nil) {
         self.id = id
         self.name = name
         self.selection = selection
         self.rule = rule
         self.waitSeconds = waitSeconds
         self.maxSessionMinutes = maxSessionMinutes
-        self.dailyOpens = dailyOpens
+        self.dailyOpens = opensPerDay
         self.enabled = enabled
         self.task = task
     }

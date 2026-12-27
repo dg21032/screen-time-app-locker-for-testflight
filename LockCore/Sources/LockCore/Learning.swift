@@ -100,6 +100,10 @@ public struct LearnState: Codable, Sendable {
         public var topic: String
         public var level: LearnLevel
         public var course: Course? { Catalog.course(ofTopic: topic) }
+        public init(topic: String, level: LearnLevel) {
+            self.topic = topic
+            self.level = level
+        }
     }
     /// What finishing a lesson or review earned.
     public struct Reward: Equatable, Sendable {

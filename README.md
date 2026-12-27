@@ -11,11 +11,11 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - The Learn tab has 14 categories of courses, four levels per topic, spaced reviews, a notebook, ranks and badges
 - Move: steps from the motion sensor, squats and push-ups from the front camera
 - If a challenge can't run, it becomes 10 hard math problems
-- Custom challenge, session length and opens per day for each lock
-- Editing or deleting a lock takes the same challenge as opening it
+- Custom challenge, session length and opens per day (3 unless you change it) for each lock
+- Editing or deleting a lock takes a wait plus its challenge, and each wait allows one change
 - Leaving the app or locking the phone cancels any challenge
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
-- Breathing timer, optional intention, daily goal, streak, and "walked away" count
+- Breathing timer, optional intention and "walked away" count
 
 `LockCore` holds the rules and tests (`swift test --package-path LockCore`),
 `Shared/Engine.swift` applies them to iOS, and `Extensions` contains the background

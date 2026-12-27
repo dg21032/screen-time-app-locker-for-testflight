@@ -7,9 +7,9 @@ final class LockCoreTests: XCTestCase {
     func at(_ h: Int, _ m: Int = 0, day: Int = 15) -> Date {
         cal.date(from: DateComponents(year: 2026, month: 7, day: day, hour: h, minute: m))!
     }
-    func make(_ rule: Rule = .always, wait: Int = 60, opens: Int? = nil) throws -> (AppState, Lock) {
+    func make(_ rule: Rule = .always, wait: Int = 60, opens: Int = 3) throws -> (AppState, Lock) {
         var s = AppState(startedAt: at(0))
-        let l = Lock(name: "Social", selection: Data([1]), rule: rule, waitSeconds: wait, dailyOpens: opens)
+        let l = Lock(name: "Social", selection: Data([1]), rule: rule, waitSeconds: wait, opensPerDay: opens)
         try s.add(l, now: at(1))
         return (s, l)
     }
@@ -99,7 +99,10 @@ final class LockCoreTests: XCTestCase {
         try s.beginEdit(l.id, now: at(12, 3))
         XCTAssertTrue(s.shouldShield(l, now: at(12, 3), calendar: cal))
         XCTAssertNoThrow(try s.update(l, now: at(12, 4)))
-        XCTAssertNoThrow(try s.delete(l.id, now: at(12, 5)))
+        XCTAssertThrowsError(try s.delete(l.id, now: at(12, 5)))
+        try s.startWait(l.id, purpose: .edit, now: at(12, 6), calendar: cal)
+        try s.beginEdit(l.id, now: at(12, 7))
+        XCTAssertNoThrow(try s.delete(l.id, now: at(12, 7)))
     }
     func testDailyLimit() throws {
         var (s, l) = try make(.dailyLimit(minutes: 30))
@@ -125,26 +128,59 @@ final class LockCoreTests: XCTestCase {
         XCTAssertNoThrow(try s.add(l(0, 100), now: at(1)))
         XCTAssertThrowsError(try s.add(l(9, 100), now: at(1)))
     }
-    func testStreakAndResist() throws {
+    func testWalkingAwayIsLogged() throws {
         var (s, l) = try make()
-        s.dailyGoal = 0
         try s.startWait(l.id, purpose: .open, now: at(12), calendar: cal)
         s.cancelWait(l.id, now: at(12))
         XCTAssertEqual(s.events.map(\.kind), [.resisted])
-        XCTAssertEqual(s.streak(now: at(12, day: 17), calendar: cal), 3)
-        try s.startWait(l.id, purpose: .open, now: at(13, day: 16), calendar: cal)
-        _ = try s.open(l.id, minutes: 1, intention: nil, now: at(13, 1, day: 16), calendar: cal)
-        XCTAssertEqual(s.streak(now: at(12, day: 17), calendar: cal), 1)
+        XCTAssertEqual(s.opensLeft(l, now: at(12), calendar: cal), 3, "walking away doesn't use an open")
+    }
+    func testLocksWithoutALimitGetThreeOpens() throws {
+        // Shape saved by build 8, when the limit was optional.
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","selection":"","rule":{"always":{}},"waitSeconds":45,"maxSessionMinutes":5,"enabled":true"#
+        XCTAssertEqual(try JSONDecoder().decode(Lock.self, from: Data((old + "}").utf8)).opensPerDay, 3)
+        XCTAssertEqual(try JSONDecoder().decode(Lock.self, from: Data((old + #","dailyOpens":7}"#).utf8)).opensPerDay, 7)
+        XCTAssertEqual(Lock(name: "", selection: Data()).opensPerDay, 3)
+        var (s, l) = try make()
+        for i in 0..<3 {
+            try s.startWait(l.id, purpose: .open, now: at(12 + i), calendar: cal)
+            _ = try s.open(l.id, minutes: 1, intention: nil, now: at(12 + i, 1), calendar: cal)
+        }
+        XCTAssertThrowsError(try s.startWait(l.id, purpose: .open, now: at(16), calendar: cal))
+    }
+    func testRaisingOpensTakesAWaitEveryTime() throws {
+        var (s, l) = try make(opens: 1)
+        l = Lock(id: l.id, name: "Social", selection: Data([1]), waitSeconds: 60, opensPerDay: 50)
+        XCTAssertThrowsError(try s.update(l, now: at(1) + 1), "not even right after creating it")
+        try s.startWait(l.id, purpose: .edit, now: at(12), calendar: cal)
+        XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12) + 59))
+        try s.beginEdit(l.id, now: at(12, 1))
+        XCTAssertNoThrow(try s.update(l, now: at(12, 2)))
+        XCTAssertThrowsError(try s.update(l, now: at(12, 2)), "one wait, one change")
+        XCTAssertThrowsError(try s.delete(l.id, now: at(12, 2)))
+    }
+    func testChangingAMathLockAlsoWaits() throws {
+        var s = AppState(startedAt: at(0))
+        let l = Lock(name: "M", selection: Data(), waitSeconds: 90, task: .math(level: .easy, count: 1))
+        try s.add(l, now: at(1))
+        XCTAssertEqual(try s.startWait(l.id, purpose: .edit, now: at(12), calendar: cal).stages, [.timer(seconds: 90), .math(level: .easy, count: 1)])
+        XCTAssertThrowsError(try s.completeStage([l.id], now: at(12) + 89))
+        XCTAssertFalse(try s.completeStage([l.id], now: at(12) + 90))
+        XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12, 2)))
+        XCTAssertTrue(try s.completeStage([l.id], now: at(12, 2)))
+        XCTAssertNoThrow(try s.beginEdit(l.id, now: at(12, 2)))
+        s.cancelWait(l.id, now: at(12, 3))
+        XCTAssertEqual(try s.startWait(l.id, purpose: .open, now: at(12, 3), calendar: cal).stages, [.math(level: .easy, count: 1)])
     }
     func testFileRoundTripRollbackAndCorruption() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = StateFile(directory: dir)
         try f.update { try $0.add(Lock(name: "A", selection: Data()), now: at(1)) }
-        XCTAssertThrowsError(try f.update { s in s.dailyGoal = 99; throw LockError.notReady })
-        XCTAssertEqual(try f.read().locks.count, 1); XCTAssertEqual(try f.read().dailyGoal, 5)
+        XCTAssertThrowsError(try f.update { s in s.startedAt = .distantPast; throw LockError.notReady })
+        XCTAssertEqual(try f.read().locks.count, 1); XCTAssertGreaterThan(try f.read().startedAt, .distantPast)
         try Data("junk".utf8).write(to: f.url)
-        XCTAssertThrowsError(try f.update { $0.dailyGoal = 1 })
+        XCTAssertThrowsError(try f.update { $0.startedAt = Date() })
         XCTAssertEqual(try Data(contentsOf: f.url), Data("junk".utf8))
     }
 }

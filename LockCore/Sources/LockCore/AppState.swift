@@ -18,7 +18,6 @@ public struct AppState: Codable, Sendable {
     public private(set) var events: [LogEvent] = []
     /// Newest first. Optional so state saved by earlier builds still loads.
     private var learnedLog: [Learned]?
-    public var dailyGoal = 5
     public var startedAt: Date
     /// Set by the shield when someone asks to open what it's covering.
     public var route: Route?
@@ -71,30 +70,13 @@ public struct AppState: Codable, Sendable {
     }
 
     public func opensToday(_ id: UUID? = nil, now: Date, calendar: Calendar) -> Int {
-        opens(on: now, id: id, calendar: calendar)
-    }
-
-    private func opens(on day: Date, id: UUID?, calendar: Calendar) -> Int {
         events.filter {
-            $0.kind == .opened && (id == nil || $0.lockID == id)
-                && calendar.isDate($0.date, inSameDayAs: day)
+            $0.kind == .opened && (id == nil || $0.lockID == id) && calendar.isDate($0.date, inSameDayAs: now)
         }.count
     }
 
-    public func opensLeft(_ lock: Lock, now: Date, calendar: Calendar) -> Int? {
-        lock.dailyOpens.map { max(0, $0 - opensToday(lock.id, now: now, calendar: calendar)) }
-    }
-
-    /// Consecutive days, ending today, that stayed within the daily goal.
-    public func streak(now: Date, calendar: Calendar) -> Int {
-        let first = calendar.startOfDay(for: startedAt)
-        var day = calendar.startOfDay(for: now), count = 0
-        while day >= first, opens(on: day, id: nil, calendar: calendar) <= dailyGoal {
-            count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
-        }
-        return count
+    public func opensLeft(_ lock: Lock, now: Date, calendar: Calendar) -> Int {
+        max(0, lock.opensPerDay - opensToday(lock.id, now: now, calendar: calendar))
     }
 
     // MARK: Changes
@@ -116,9 +98,7 @@ public struct AppState: Codable, Sendable {
         guard locks.count < Self.maxLocks else { throw LockError.tooManyLocks }
         try validate(locks + [lock], changed: lock)
         locks.append(lock)
-        var r = Runtime()
-        r.editableUntil = now + Self.editWindow // a moment to fix mistakes
-        runtime[lock.id] = r
+        runtime[lock.id] = Runtime()
     }
 
     public mutating func update(_ lock: Lock, now: Date) throws {
@@ -131,6 +111,7 @@ public struct AppState: Codable, Sendable {
         if locks[i].rule != lock.rule || locks[i].selection != lock.selection {
             runtime[lock.id]?.limitReachedDay = nil
         }
+        runtime[lock.id]?.editableUntil = nil // one wait, one change
         locks = next
     }
 
@@ -174,7 +155,10 @@ public struct AppState: Codable, Sendable {
         if purpose == .open, covering.contains(where: { opensLeft($0, now: now, calendar: calendar) == 0 }) {
             throw LockError.noOpensLeft
         }
-        let stages = Challenge.merged(covering.map(\.challenge))
+        var needed = covering.map(\.challenge)
+        // Changing a lock always includes a wait, whatever its own challenge is.
+        if purpose == .edit { needed += covering.map { .timer(seconds: max(1, $0.waitSeconds)) } }
+        let stages = Challenge.merged(needed)
         var ready = Date.distantFuture
         if stages.count == 1, case .timer(let seconds) = stages[0] { ready = now + TimeInterval(seconds) }
         let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: ready, stages: stages, stageStartedAt: now)

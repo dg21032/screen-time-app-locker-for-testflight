@@ -59,12 +59,16 @@ struct ProgressTab: View {
         let state = model.state, now = Date()
         TabPage(title: "Progress") {
             TodayCard(now: now)
-            Card {
-                Text("Daily goal").font(.headline)
-                Stepper(value: Binding(
-                    get: { model.state.dailyGoal },
-                    set: { goal in model.attempt { try Engine.file.update { $0.dailyGoal = goal } } }), in: 0...100) {
-                    Text("At most \(state.dailyGoal) opens").monospacedDigit()
+            if !state.locks.isEmpty {
+                Card {
+                    Text("Opens left today").font(.headline)
+                    ForEach(state.locks) { lock in
+                        HStack {
+                            Text(lock.name)
+                            Spacer()
+                            Text("\(state.opensLeft(lock, now: now, calendar: .current)) of \(lock.opensPerDay)").fontWeight(.semibold).monospacedDigit()
+                        }
+                    }
                 }
             }
             if !state.events.isEmpty {

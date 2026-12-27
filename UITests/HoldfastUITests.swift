@@ -51,6 +51,22 @@ final class HoldfastUITests: XCTestCase {
         expectNothingOpen()
     }
 
+    func testOpensRunOutAndCannotBeRaisedFreely() {
+        launch()
+        for left in [2, 1, 0] {
+            open("Waiting"); expectOpened("Waiting")
+            app.buttons["Lock it now"].tap()
+            XCTAssertTrue(app.buttons["Waiting, Locked, \(left) of 3 opens left today"].waitForExistence(timeout: 5), app.debugDescription)
+        }
+        XCTAssertFalse(app.buttons["open Waiting"].exists)
+        card("Waiting").tap()
+        XCTAssertFalse(app.buttons["Edit"].exists, "no free editing")
+        app.buttons["Change this lock"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 15), "after the wait")
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.staticTexts["3 opens a day"].waitForExistence(timeout: 5))
+    }
+
     func solve() -> Int {
         let text = app.staticTexts["problem"].label
         let n = text.split { !$0.isNumber }.map { Int($0)! }
@@ -167,7 +183,7 @@ final class HoldfastUITests: XCTestCase {
     func testTabsAndPractice() {
         launch()
         app.tabBars.buttons["Progress"].tap()
-        XCTAssertTrue(app.staticTexts["Daily goal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Opens left today"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Train"].tap()
         app.buttons["5 problems"].tap()
         XCTAssertTrue(app.buttons["Stop practising"].waitForExistence(timeout: 5))

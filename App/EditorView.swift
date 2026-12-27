@@ -46,7 +46,6 @@ struct EditorView: View {
     @State private var move: MoveKind
     @State private var reps: Int
     @State private var maxSession: Int
-    @State private var capOpens: Bool
     @State private var opens: Int
     @State private var enabled: Bool
     @State private var picking = false
@@ -84,8 +83,7 @@ struct EditorView: View {
         _weekdays = State(initialValue: window.weekdays)
         _waitSeconds = State(initialValue: wait)
         _maxSession = State(initialValue: lock?.maxSessionMinutes ?? 15)
-        _capOpens = State(initialValue: lock?.dailyOpens != nil)
-        _opens = State(initialValue: lock?.dailyOpens ?? 5)
+        _opens = State(initialValue: lock?.opensPerDay ?? Lock.defaultOpens)
         _enabled = State(initialValue: lock?.enabled ?? true)
     }
 
@@ -142,6 +140,13 @@ struct EditorView: View {
                     ways
                     options
                 } header: { Text("To open it") } footer: { Text(wayNote) }
+                Section {
+                    Stepper("\(opens) open\(opens == 1 ? "" : "s") a day", value: $opens, in: 0...50)
+                    if original != nil { Toggle("Lock is on", isOn: $enabled) }
+                } header: { Text("Opens per day") } footer: {
+                    Text(original == nil ? "Check everything before you save. After that, any change takes a wait first."
+                                         : "You can save once. Another change takes another wait.")
+                }
                 Section("Then it stays open for up to") {
                     TimeChips(presets: [300, 600, 900, 1800, 3600], seconds: $maxSession.asSeconds) {
                         Stepper("\(maxSession) minutes", value: $maxSession, in: 1...240)
@@ -171,15 +176,6 @@ struct EditorView: View {
                         DatePicker("To", selection: $end, displayedComponents: .hourAndMinute)
                         WeekdayPicker(selection: $weekdays)
                     }
-                }
-                Section {
-                    DisclosureGroup("More options") {
-                        Toggle("Limit opens per day", isOn: $capOpens)
-                        if capOpens { Stepper("\(opens) a day", value: $opens, in: 0...50) }
-                        if original != nil { Toggle("Lock is on", isOn: $enabled) }
-                    }
-                } footer: {
-                    if original == nil { Text("You have 10 minutes after saving to fix mistakes. After that, changes take the same challenge.") }
                 }
             }
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
@@ -271,7 +267,7 @@ struct EditorView: View {
         let typed = name.trimmingCharacters(in: .whitespaces)
         let lock = Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
                         rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
-                        dailyOpens: capOpens ? opens : nil, enabled: enabled, task: challenge)
+                        opensPerDay: opens, enabled: enabled, task: challenge)
         if model.save(lock, isNew: original == nil) { dismiss() }
     }
 }

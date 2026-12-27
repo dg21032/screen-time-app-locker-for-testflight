@@ -26,7 +26,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
-          one=(testLearningRejectsNonsenseAndThenOpens testMissingCameraOrAIMeansHardMathNotAFreePass)
+          one=(testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
           two=(testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;

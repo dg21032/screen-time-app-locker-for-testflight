@@ -67,7 +67,7 @@ private struct LockCard: View {
         switch status {
         case .off: "Turned off"
         case .idle: "Not locked right now"
-        case .locked, .waiting, .ready: "Locked"
+        case .locked, .waiting, .ready: "Locked, \(model.state.opensLeft(lock, now: now, calendar: .current)) of \(lock.opensPerDay) opens left today"
         case .unlocked(let until): "Open for \(countdown(to: until, now: now))"
         }
     }
@@ -109,7 +109,7 @@ struct TodayCard: View {
             HStack(alignment: .top) {
                 stat(state.opensToday(now: now, calendar: .current), "opened")
                 stat(walked, "walked away")
-                stat(state.streak(now: now, calendar: .current), "days on goal")
+                stat(state.locks.reduce(0) { $0 + state.opensLeft($1, now: now, calendar: .current) }, "opens left")
             }
         }
     }
