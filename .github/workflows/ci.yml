@@ -27,6 +27,12 @@ jobs:
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
+          xcrun simctl ui "$id" appearance dark
+          for screen in home editor; do
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
+            sleep 5
+            xcrun simctl io "$id" screenshot "shots/$screen-dark.png"
+          done
       - name: Save screenshots to their own branch
         if: github.event_name == 'push'
         run: |

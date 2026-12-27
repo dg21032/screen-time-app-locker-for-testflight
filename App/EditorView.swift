@@ -200,8 +200,8 @@ private struct WeekdayPicker: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(on ? AnyShapeStyle(Theme.deep) : AnyShapeStyle(.quaternary), in: Circle())
-                .foregroundStyle(on ? Theme.paper : .primary)
+                .background(on ? Theme.action : Theme.quiet, in: Circle())
+                .foregroundStyle(on ? Theme.onAction : Color.primary)
                 .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

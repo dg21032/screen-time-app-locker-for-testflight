@@ -7,6 +7,10 @@ enum Theme {
     static let deep = Color(red: 0.07, green: 0.20, blue: 0.19)
     static let paper = Color(red: 0.95, green: 0.95, blue: 0.90)
     static let amber = Color(red: 0.96, green: 0.74, blue: 0.36)
+    /// Main buttons: deep green in light mode, amber in dark mode.
+    static let action = Color(UIColor { UIColor($0.userInterfaceStyle == .dark ? amber : deep) })
+    static let onAction = Color(UIColor { UIColor($0.userInterfaceStyle == .dark ? deep : paper) })
+    static let quiet = action.opacity(0.13)
 }
 
 struct Card<Content: View>: View {
@@ -34,8 +38,8 @@ struct BigButton: View {
                 if let detail { Text(detail).font(.footnote).opacity(0.85) }
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(prominent ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(.primary))
-            .background(prominent ? AnyShapeStyle(Theme.deep) : AnyShapeStyle(.quaternary),
+            .foregroundStyle(prominent ? Theme.onAction : Color.primary)
+            .background(prominent ? Theme.action : Theme.quiet,
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -98,8 +102,8 @@ struct TimeChips<Custom: View>: View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(on ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(.primary))
-                .background(on ? AnyShapeStyle(Theme.deep) : AnyShapeStyle(.quaternary),
+                .foregroundStyle(on ? Theme.onAction : Color.primary)
+                .background(on ? Theme.action : Theme.quiet,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
