@@ -10,6 +10,8 @@ public struct AppState: Codable, Sendable {
     public static let maxLocks = 48
     /// The app uses a wait the moment it ends. Anything older is stale, so opens can't be banked.
     public static let claimWindow: TimeInterval = 60
+    /// Changing or deleting a lock takes this long, whatever the lock's own challenge is.
+    public static let editWaitSeconds = 10
     public static let editWindow: TimeInterval = 10 * 60
     public static let routeWindow: TimeInterval = 10 * 60
 
@@ -155,10 +157,7 @@ public struct AppState: Codable, Sendable {
         if purpose == .open, covering.contains(where: { opensLeft($0, now: now, calendar: calendar) == 0 }) {
             throw LockError.noOpensLeft
         }
-        var needed = covering.map(\.challenge)
-        // Changing a lock always includes a wait, whatever its own challenge is.
-        if purpose == .edit { needed += covering.map { .timer(seconds: max(1, $0.waitSeconds)) } }
-        let stages = Challenge.merged(needed)
+        let stages = purpose == .edit ? [.timer(seconds: Self.editWaitSeconds)] : Challenge.merged(covering.map(\.challenge))
         var ready = Date.distantFuture
         if stages.count == 1, case .timer(let seconds) = stages[0] { ready = now + TimeInterval(seconds) }
         let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: ready, stages: stages, stageStartedAt: now)

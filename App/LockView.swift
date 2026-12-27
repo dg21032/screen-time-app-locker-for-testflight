@@ -3,10 +3,6 @@ import LockCore
 import ManagedSettings
 import SwiftUI
 
-private extension Lock {
-    var isTimer: Bool { if case .timer = challenge { true } else { false } }
-}
-
 struct LockView: View {
     @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
@@ -67,7 +63,7 @@ struct LockView: View {
                 Button("Delete lock", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity, minHeight: 44)
             } else {
                 Text("Want to change or delete it?").font(.headline)
-                Text("You'll go through \(waitText(lock.waitSeconds)) of waiting\(lock.isTimer ? "" : " and the lock's challenge") first, then you can save one change.")
+                Text("Wait \(AppState.editWaitSeconds) seconds first, then you can save one change.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 BigButton(title: "Change this lock", prominent: false) { model.begin([id], purpose: .edit) }
             }

@@ -19,6 +19,8 @@ struct Verdict: Equatable {
 /// Teaches and grades. Everything happens on the phone.
 protocol Tutor {
     func lesson(_ next: LearnState.Assignment, avoiding: [String]) async throws -> Lesson
+    /// The same lesson with a different question about its topic.
+    func newQuestion(_ next: LearnState.Assignment, lesson: Lesson, avoiding: [String]) async throws -> Lesson
     func explain(_ request: String, lesson: Lesson) async throws -> String
     func judge(_ answer: String, lesson: Lesson) async throws -> Verdict
     /// A new line, never a quote: a small model invents quotes people never said.
@@ -66,6 +68,17 @@ private struct LessonDraft {
     @Guide(description: "The facts from the lesson that a correct answer needs", .count(2))
     var keyPoints: [String]
     @Guide(description: "The idea in one sentence, for a notebook")
+    var takeaway: String
+}
+
+@available(iOS 26.0, macOS 26.0, *)
+@Generable
+private struct QuestionDraft {
+    @Guide(description: "One how or why question about the topic. It must not contain its own answer")
+    var question: String
+    @Guide(description: "The facts that a correct answer needs", .count(2))
+    var keyPoints: [String]
+    @Guide(description: "The correct answer in one sentence")
     var takeaway: String
 }
 
@@ -127,6 +140,26 @@ struct AppleTutor: Tutor {
         throw BadLesson()
     }
 
+    func newQuestion(_ next: LearnState.Assignment, lesson: Lesson, avoiding: [String]) async throws -> Lesson {
+        for _ in 0..<3 {
+            let session = LanguageModelSession(instructions: """
+                You are a careful teacher. Ask a curious adult one question about the topic that they can answer after reading the lesson. \
+                Stay on the topic. Use only facts you are sure of. Don't mention the lesson in the question.
+                """)
+            let prompt = """
+                Topic: \(next.topic)
+                Level: \(next.level.label)
+                Lesson: \(lesson.text)
+                Already asked, so ask about something else: \(avoiding.suffix(8).joined(separator: "; "))
+                """
+            let d = try await session.respond(to: prompt, generating: QuestionDraft.self, options: GenerationOptions(temperature: 0.9)).content
+            if AnswerCheck.isNewQuestion(d.question, asked: avoiding), !d.keyPoints.isEmpty {
+                return Lesson(title: lesson.title, text: lesson.text, question: d.question, takeaway: d.takeaway, keyPoints: d.keyPoints)
+            }
+        }
+        throw BadLesson()
+    }
+
     func explain(_ request: String, lesson: Lesson) async throws -> String {
         let session = LanguageModelSession(instructions: """
             You are a friendly teacher. Answer the student's question about this lesson in at most 60 words, in plain language. \
@@ -179,6 +212,11 @@ struct DemoTutor: Tutor {
                question: "Why does the sky look blue during the day?",
                takeaway: "Air scatters short blue wavelengths much more than long red ones.",
                keyPoints: ["Air molecules scatter light", "Blue scatters more than red"])
+    }
+    func newQuestion(_ next: LearnState.Assignment, lesson: Lesson, avoiding: [String]) async throws -> Lesson {
+        var other = lesson
+        other.question = "Why does the sky turn red at sunset?"
+        return other
     }
     func explain(_ request: String, lesson: Lesson) async throws -> String { "Think of blue light as a pinball and the air as bumpers." }
     func line(inSpiritOf name: String, theme: String) async throws -> String { "Hold the line for one more minute and the day is yours." }

@@ -316,6 +316,8 @@ private struct LearnStage: View {
     @State private var usedSecondTry = false
     @State private var earlier: [String] = []
     @State private var titles: [String] = []
+    /// Questions already asked about this lesson.
+    @State private var asked: [String] = []
     @State private var asking = ""
     @State private var replies: [String] = []
     @State private var thinking = false
@@ -342,13 +344,13 @@ private struct LearnStage: View {
 
     @ViewBuilder private var content: some View {
         switch step {
-        case .loading: busy("Preparing a lesson about \(assignment.topic)")
+        case .loading: busy(asked.isEmpty ? "Preparing a lesson about \(assignment.topic)" : "Thinking of another question about \(assignment.topic)")
         case .judging: busy("Checking your answer")
         case .failed:
             SwapOffer(reason: "The on-device AI couldn't do that. It may not teach some topics.", swap: swap)
             Button("Try another lesson") { round += 1 }.frame(maxWidth: .infinity, minHeight: 44)
         case .lesson: if let lesson { reading(lesson) }
-        case .question: if let lesson { asked(lesson) }
+        case .question: if let lesson { answering(lesson) }
         case .result(let verdict):
             Label(verdict.correct ? "Correct" : "Not quite", systemImage: verdict.correct ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
                 .font(.title2.bold())
@@ -406,7 +408,7 @@ private struct LearnStage: View {
         Button("This seems wrong. Give me another lesson") { round += 1 }.font(.subheadline).frame(minHeight: 44)
     }
 
-    @ViewBuilder private func asked(_ lesson: Lesson) -> some View {
+    @ViewBuilder private func answering(_ lesson: Lesson) -> some View {
         if reviewing != nil {
             Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
         }
@@ -425,11 +427,30 @@ private struct LearnStage: View {
         let left = AnswerCheck.wordsLeft(answer)
         NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
             .disabled(left > 0).accessibilityIdentifier("submit")
+        Button("Ask me a different question") { Task { await changeQuestion(lesson) } }
+            .font(.headline).frame(maxWidth: .infinity, minHeight: 44).accessibilityIdentifier("different")
+    }
+
+    /// Stays on the same topic, so there's nothing new to read.
+    private func changeQuestion(_ old: Lesson) async {
+        guard step == .question else { return }
+        step = .loading
+        asked.append(old.question)
+        do {
+            guard let next = try await tutor?.newQuestion(assignment, lesson: old, avoiding: asked) else { return }
+            lesson = next
+            (answer, hint, hintIsFromTutor, usedSecondTry) = ("", nil, false, false)
+        } catch {
+            hintIsFromTutor = false
+            hint = "Couldn't come up with another question. Try again, or answer this one."
+        }
+        step = .question
     }
 
     private func load() async {
         (step, answer, hint, replies, asking, reviewing, reward) = (.loading, "", nil, [], "", nil, nil)
         usedSecondTry = false
+        asked = []
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
         if scope == Catalog.reviews || (!practice && round == 0), let old = model.learn.due(now: Date()).first {
             assignment = .init(topic: old.topic, level: old.level)

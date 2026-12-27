@@ -54,7 +54,7 @@ final class HoldfastUITests: XCTestCase {
         expectNothingOpen()
     }
     func finishTimer() {
-        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
         app.buttons["Continue"].tap()
     }
     func testLeavingCancelsTheTimer() {
@@ -87,6 +87,15 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "after the wait")
         app.buttons["Edit"].tap()
         XCTAssertTrue(app.staticTexts["3 opens a day"].waitForExistence(timeout: 5))
+    }
+
+    func testChangingAMathLockIsOnlyATimer() {
+        launch()
+        for _ in 0..<4 where !card("Numbers").isHittable { app.swipeUp() }
+        card("Numbers").tap()
+        app.buttons["Change this lock"].tap()
+        finishTimer()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "no math first")
     }
 
     func solve() -> Int {
@@ -139,6 +148,10 @@ final class HoldfastUITests: XCTestCase {
         app.textViews["answer"].typeText("idk lol")
         XCTAssertFalse(app.buttons["submit"].isEnabled, "too short to check")
         XCTAssertEqual(app.buttons["submit"].label, "3 more words")
+        if !app.buttons["different"].isHittable { app.swipeUp() }
+        app.buttons["different"].tap()
+        XCTAssertTrue(app.staticTexts["Why does the sky turn red at sunset?"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["submit"].label, "5 more words", "starts with an empty box")
         answer("Blue light has a short wavelength, so it bounces around and reaches your eyes")
         XCTAssertTrue(app.staticTexts["hint"].label.contains("your own words"))
         answer("The ocean is reflected upward and that paints everything above us")

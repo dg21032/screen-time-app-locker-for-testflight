@@ -12,7 +12,7 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - Move: steps from the motion sensor, squats and push-ups from the front camera
 - If a challenge can't run, it becomes 10 hard math problems
 - Custom challenge, session length and opens per day (3 unless you change it) for each lock
-- Editing or deleting a lock takes a wait plus its challenge, and each wait allows one change
+- Editing or deleting a lock takes a 10-second wait, and each wait allows one change
 - Leaving the app or locking the phone cancels any challenge
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
 - Breathing timer, optional intention and "walked away" count

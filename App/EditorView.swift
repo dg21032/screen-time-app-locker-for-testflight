@@ -144,8 +144,8 @@ struct EditorView: View {
                     Stepper("\(opens) open\(opens == 1 ? "" : "s") a day", value: $opens, in: 0...50)
                     if original != nil { Toggle("Lock is on", isOn: $enabled) }
                 } header: { Text("Opens per day") } footer: {
-                    Text(original == nil ? "Check everything before you save. After that, any change takes a wait first."
-                                         : "You can save once. Another change takes another wait.")
+                    Text(original == nil ? "Check everything before you save. After that, any change takes a \(AppState.editWaitSeconds)-second wait first."
+                                         : "You can save once. Another change takes another \(AppState.editWaitSeconds)-second wait.")
                 }
                 Section("Then it stays open for up to") {
                     TimeChips(presets: [300, 600, 900, 1800, 3600], seconds: $maxSession.asSeconds) {

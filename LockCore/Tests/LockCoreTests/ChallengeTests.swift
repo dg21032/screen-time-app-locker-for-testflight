@@ -146,6 +146,12 @@ final class ChallengeTests: XCTestCase {
             XCTAssertEqual(check(text) == .tooShort, left > 0, text)
         }
     }
+    func testANewQuestionIsReallyNew() {
+        let asked = ["Why does the sky look blue during the day?"]
+        XCTAssertFalse(AnswerCheck.isNewQuestion("Why does the sky look blue in the day?", asked: asked))
+        XCTAssertFalse(AnswerCheck.isNewQuestion("Why blue?", asked: []))
+        XCTAssertTrue(AnswerCheck.isNewQuestion("Why does the sky turn red at sunset?", asked: asked))
+    }
     func testAnswerIsAcceptedAfterAShortOne() {
         XCTAssertEqual(check("blue light"), .tooShort)
         XCTAssertNil(check("blue light gets thrown around by the air"))

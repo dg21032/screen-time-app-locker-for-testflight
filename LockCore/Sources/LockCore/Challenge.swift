@@ -134,6 +134,15 @@ public enum AnswerCheck {
     /// Words still needed before an answer can be checked.
     public static func wordsLeft(_ answer: String) -> Int { max(0, minimumWords - words(answer).count) }
 
+    /// False for a question that's too short, or only a rewording of one already asked.
+    public static func isNewQuestion(_ question: String, asked: [String]) -> Bool {
+        let w = words(question), unique = Set(w)
+        return w.count >= 4 && asked.allSatisfy {
+            let old = Set(words($0))
+            return Double(unique.intersection(old).count) / Double(unique.union(old).count) <= 0.7
+        }
+    }
+
     public static func problem(with answer: String, lesson: String, question: String, earlier: [String]) -> Problem? {
         let w = words(answer), unique = Set(w)
         if w.count < minimumWords { return .tooShort }
