@@ -6,6 +6,8 @@ Screen Time API. Opening a lock means waiting for a time you choose.
 - As many as 48 locks, each always on, after a daily time limit, or on a schedule
 - Custom wait, session length and opens per day for each lock
 - Editing or deleting a lock takes the same wait as opening it
+- The timer only runs while you watch it: leaving the app or locking the phone cancels it
+- When it ends, the lock opens and Holdfast returns you to the app if it knows its link
 - Breathing timer, optional intention, daily goal, streak, and "walked away" count
 
 `LockCore` holds the rules and tests (`swift test --package-path LockCore`),

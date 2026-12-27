@@ -70,6 +70,18 @@ public struct WaitRequest: Codable, Hashable, Sendable {
     public var readyAt: Date
 }
 
+public struct Route: Codable, Hashable, Sendable {
+    public var lockIDs: [UUID]
+    /// Opens the app or site that was covered, when we know how.
+    public var link: String?
+    public var at: Date
+    public init(lockIDs: [UUID], link: String?, at: Date) {
+        self.lockIDs = lockIDs
+        self.link = link
+        self.at = at
+    }
+}
+
 public struct Runtime: Codable, Hashable, Sendable {
     public var limitReachedDay: String?
     public var request: WaitRequest?

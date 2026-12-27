@@ -8,17 +8,18 @@ public struct AppState: Codable, Sendable {
     public static let maxWindows = 8
     public static let maxUnlocked = 10
     public static let maxLocks = 48
-    /// A finished wait must be used within this time, so opens can't be banked.
-    public static let claimWindow: TimeInterval = 30 * 60
+    /// The app uses a wait the moment it ends. Anything older is stale, so opens can't be banked.
+    public static let claimWindow: TimeInterval = 60
     public static let editWindow: TimeInterval = 10 * 60
+    public static let routeWindow: TimeInterval = 10 * 60
 
     public private(set) var locks: [Lock] = []
     public private(set) var runtime: [UUID: Runtime] = [:]
     public private(set) var events: [LogEvent] = []
     public var dailyGoal = 5
     public var startedAt: Date
-    /// Lock the shield asked the app to show next.
-    public var routeLockID: UUID?
+    /// Set by the shield when someone asks to open what it's covering.
+    public var route: Route?
 
     public init(startedAt: Date = Date()) { self.startedAt = startedAt }
 
@@ -96,6 +97,19 @@ public struct AppState: Codable, Sendable {
 
     // MARK: Changes
 
+    /// Drops waits nobody is watching, e.g. after the app was closed partway through one.
+    public mutating func cancelAllWaits(now: Date) {
+        for lock in locks where runtime[lock.id]?.request != nil { cancelWait(lock.id, now: now) }
+    }
+
+    /// Hands over the shield's request once, if it's recent.
+    public mutating func takeRoute(now: Date) -> Route? {
+        defer { route = nil }
+        guard let route, now.timeIntervalSince(route.at) < Self.routeWindow else { return nil }
+        let ids = route.lockIDs.filter { id in locks.contains { $0.id == id } }
+        return ids.isEmpty ? nil : Route(lockIDs: ids, link: route.link, at: route.at)
+    }
+
     public mutating func add(_ lock: Lock, now: Date) throws {
         guard locks.count < Self.maxLocks else { throw LockError.tooManyLocks }
         try validate(locks + [lock], changed: lock)
@@ -139,6 +153,14 @@ public struct AppState: Codable, Sendable {
             guard $0.enabled, case .schedule(let w) = $0.rule else { return nil }
             return [w.startMinute, w.endMinute]
         })
+    }
+
+    /// Starts one shared wait for every lock covering an app: the longest of theirs.
+    public mutating func startWaits(_ ids: [UUID], purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest? {
+        for id in ids { try startWait(id, purpose: purpose, now: now, calendar: calendar) }
+        guard let longest = ids.compactMap({ runtime[$0]?.request }).max(by: { $0.readyAt < $1.readyAt }) else { return nil }
+        for id in ids { runtime[id]?.request = longest }
+        return longest
     }
 
     /// Starts the wait, or returns the one already running for the same purpose.

@@ -14,5 +14,18 @@ jobs:
       - run: swift test --package-path LockCore
       - run: brew install xcodegen && xcodegen
       - run: >
-          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast
+          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Screenshots of every screen with sample data
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
+          mkdir shots
+          for screen in welcome empty home lock editor wait; do
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
+            sleep 5
+            xcrun simctl io "$id" screenshot "shots/$screen.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: shots }

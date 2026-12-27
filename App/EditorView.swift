@@ -3,7 +3,16 @@ import LockCore
 import SwiftUI
 
 struct EditorView: View {
-    private enum Kind: String, CaseIterable { case always = "Always", limit = "Time limit", schedule = "Schedule" }
+    private enum Kind: String, CaseIterable {
+        case always = "All the time", limit = "After a daily limit", schedule = "At set times"
+        var detail: String {
+            switch self {
+            case .always: "Every open needs the timer"
+            case .limit: "Free to use until your time runs out"
+            case .schedule: "For example, during work"
+            }
+        }
+    }
     /// Shielding more individual items than this makes iOS shield none of them.
     private static let maxItems = 50
 
@@ -17,9 +26,7 @@ struct EditorView: View {
     @State private var start: Date
     @State private var end: Date
     @State private var weekdays: Set<Int>
-    @State private var hours: Int
-    @State private var minutes: Int
-    @State private var seconds: Int
+    @State private var waitSeconds: Int
     @State private var maxSession: Int
     @State private var capOpens: Bool
     @State private var opens: Int
@@ -42,9 +49,7 @@ struct EditorView: View {
         _start = State(initialValue: Self.date(window.startMinute))
         _end = State(initialValue: Self.date(window.endMinute))
         _weekdays = State(initialValue: window.weekdays)
-        _hours = State(initialValue: wait / 3600)
-        _minutes = State(initialValue: wait / 60 % 60)
-        _seconds = State(initialValue: wait % 60)
+        _waitSeconds = State(initialValue: wait)
         _maxSession = State(initialValue: lock?.maxSessionMinutes ?? 15)
         _capOpens = State(initialValue: lock?.dailyOpens != nil)
         _opens = State(initialValue: lock?.dailyOpens ?? 5)
@@ -59,7 +64,6 @@ struct EditorView: View {
         return c.hour! * 60 + c.minute!
     }
 
-    private var waitSeconds: Int { hours * 3600 + minutes * 60 + seconds }
     private var itemCount: Int {
         selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
     }
@@ -67,33 +71,64 @@ struct EditorView: View {
         selection.applicationTokens.count > Self.maxItems || selection.webDomainTokens.count > Self.maxItems
     }
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && itemCount > 0 && !tooMany && waitSeconds > 0
+        itemCount > 0 && !tooMany && waitSeconds > 0
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $name)
                     Button { picking = true } label: {
-                        LabeledContent("Apps and sites", value: itemCount == 0 ? "Choose" : "\(itemCount) selected")
+                        HStack {
+                            if itemCount == 0 {
+                                Label("Choose apps", systemImage: "plus.circle.fill").font(.headline)
+                            } else {
+                                AppIcons(selection: selection)
+                                Spacer()
+                                Text("Change")
+                            }
+                        }.frame(minHeight: 36)
                     }
-                    if original != nil { Toggle("Lock is on", isOn: $enabled) }
-                } footer: {
+                    TextField("Name (optional)", text: $name)
+                } header: { Text("What to lock") } footer: {
                     if tooMany {
-                        Text("iOS allows 50 apps per lock. Pick a whole category, or split these across several locks.")
+                        Text("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.")
                             .foregroundStyle(.red)
                     }
                 }
-                Section("When it locks") {
-                    Picker("When it locks", selection: $kind) {
-                        ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
-                    }.pickerStyle(.segmented).labelsHidden()
+                Section {
+                    TimeChips(presets: [30, 60, 300, 600, 900], seconds: $waitSeconds) {
+                        HStack(spacing: 0) {
+                            wheel(3600, 0..<25, "h"); wheel(60, 0..<60, "min"); wheel(1, 0..<60, "s")
+                        }.frame(height: 130)
+                    }
+                } header: { Text("Timer before it opens") } footer: {
+                    Text("You have to keep watching it. Leaving cancels the timer.")
+                }
+                Section("Then it stays open for up to") {
+                    TimeChips(presets: [300, 600, 900, 1800, 3600], seconds: $maxSession.asSeconds) {
+                        Stepper("\(maxSession) minutes", value: $maxSession, in: 1...240)
+                    }
+                }
+                Section("When to lock it") {
+                    ForEach(Kind.allCases, id: \.self) { option in
+                        Button { kind = option } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(option.rawValue).foregroundStyle(Color.primary)
+                                    Text(option.detail).font(.footnote).foregroundStyle(Color.secondary)
+                                }
+                                Spacer()
+                                if kind == option { Image(systemName: "checkmark").fontWeight(.bold) }
+                            }
+                        }.accessibilityAddTraits(kind == option ? .isSelected : [])
+                    }
                     switch kind {
                     case .always: EmptyView()
                     case .limit:
-                        Stepper("After \(waitText(limitMinutes * 60)) a day", value: $limitMinutes, in: 1...720,
-                                step: limitMinutes < 5 ? 1 : 5)
+                        TimeChips(presets: [900, 1800, 3600, 7200], seconds: $limitMinutes.asSeconds) {
+                            Stepper("\(limitMinutes) minutes a day", value: $limitMinutes, in: 1...720)
+                        }
                     case .schedule:
                         DatePicker("From", selection: $start, displayedComponents: .hourAndMinute)
                         DatePicker("To", selection: $end, displayedComponents: .hourAndMinute)
@@ -101,16 +136,13 @@ struct EditorView: View {
                     }
                 }
                 Section {
-                    HStack(spacing: 0) {
-                        wheel($hours, 0..<25, "h"); wheel($minutes, 0..<60, "min"); wheel($seconds, 0..<60, "s")
-                    }.frame(height: 130)
-                } header: { Text("Wait before opening") } footer: {
-                    Text("Editing or deleting this lock takes the same wait. You get 10 minutes after creating it to fix mistakes.")
-                }
-                Section("Each time it opens") {
-                    Stepper("Up to \(maxSession) min", value: $maxSession, in: 1...240)
-                    Toggle("Limit opens per day", isOn: $capOpens)
-                    if capOpens { Stepper("\(opens) a day", value: $opens, in: 0...50) }
+                    DisclosureGroup("More options") {
+                        Toggle("Limit opens per day", isOn: $capOpens)
+                        if capOpens { Stepper("\(opens) a day", value: $opens, in: 0...50) }
+                        if original != nil { Toggle("Lock is on", isOn: $enabled) }
+                    }
+                } footer: {
+                    if original == nil { Text("You have 10 minutes after saving to fix mistakes. After that, changes take the same timer.") }
                 }
             }
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
@@ -127,8 +159,12 @@ struct EditorView: View {
         }
     }
 
-    private func wheel(_ value: Binding<Int>, _ range: Range<Int>, _ unit: String) -> some View {
-        Picker(unit, selection: value) { ForEach(range, id: \.self) { Text("\($0) \(unit)") } }
+    /// Edits one part (hours, minutes or seconds) of the wait.
+    private func wheel(_ unit: Int, _ range: Range<Int>, _ label: String) -> some View {
+        let part = Binding(
+            get: { waitSeconds / unit % (unit == 3600 ? 25 : 60) },
+            set: { waitSeconds += ($0 - waitSeconds / unit % (unit == 3600 ? 25 : 60)) * unit })
+        return Picker(label, selection: part) { ForEach(range, id: \.self) { Text("\($0) \(label)") } }
             .pickerStyle(.wheel).frame(maxWidth: .infinity).clipped()
     }
 
@@ -139,11 +175,17 @@ struct EditorView: View {
         case .limit: .dailyLimit(minutes: limitMinutes)
         case .schedule: .schedule(LockWindow(startMinute: Self.minute(start), endMinute: Self.minute(end), weekdays: weekdays))
         }
-        let lock = Lock(id: original?.id ?? UUID(), name: name.trimmingCharacters(in: .whitespaces), selection: data,
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        let lock = Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
                         rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
                         dailyOpens: capOpens ? opens : nil, enabled: enabled)
         if model.save(lock, isNew: original == nil) { dismiss() }
     }
+}
+
+private extension Binding where Value == Int {
+    /// Shows a value stored in minutes as seconds.
+    var asSeconds: Binding<Int> { Binding(get: { wrappedValue * 60 }, set: { wrappedValue = $0 / 60 }) }
 }
 
 private struct WeekdayPicker: View {
@@ -158,8 +200,8 @@ private struct WeekdayPicker: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: Circle())
-                .foregroundStyle(on ? Color(.systemBackground) : .primary)
+                .background(on ? AnyShapeStyle(Theme.deep) : AnyShapeStyle(.quaternary), in: Circle())
+                .foregroundStyle(on ? Theme.paper : .primary)
                 .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

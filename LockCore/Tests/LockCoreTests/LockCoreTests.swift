@@ -37,6 +37,43 @@ final class LockCoreTests: XCTestCase {
         XCTAssertThrowsError(try s.open(l.id, minutes: 5, intention: nil, now: at(13), calendar: cal))
         XCTAssertEqual(s.status(l, now: at(13), calendar: cal), .locked)
     }
+    func testLeavingCancelsEveryWait() throws {
+        var (s, l) = try make()
+        let other = Lock(name: "B", selection: Data())
+        try s.add(other, now: at(1))
+        try s.startWait(l.id, purpose: .open, now: at(12), calendar: cal)
+        try s.startWait(other.id, purpose: .edit, now: at(12), calendar: cal)
+        s.cancelAllWaits(now: at(12) + 30)
+        XCTAssertThrowsError(try s.open(l.id, minutes: 5, intention: nil, now: at(12, 1), calendar: cal))
+        XCTAssertThrowsError(try s.beginEdit(other.id, now: at(12, 1)))
+        XCTAssertEqual(s.events.map(\.kind), [.resisted])
+    }
+    func testLocksCoveringOneAppShareTheLongestWait() throws {
+        var (s, l) = try make(wait: 60)
+        let slow = Lock(name: "B", selection: Data(), waitSeconds: 600)
+        try s.add(slow, now: at(1))
+        let r = try s.startWaits([l.id, slow.id], purpose: .open, now: at(12), calendar: cal)
+        XCTAssertEqual(r?.readyAt, at(12, 10))
+        XCTAssertThrowsError(try s.open(l.id, minutes: 5, intention: nil, now: at(12, 9), calendar: cal))
+        XCTAssertNoThrow(try s.open(l.id, minutes: 5, intention: nil, now: at(12, 10), calendar: cal))
+        XCTAssertNoThrow(try s.open(slow.id, minutes: 5, intention: nil, now: at(12, 10), calendar: cal))
+    }
+    func testRouteIsUsedOnceAndExpires() throws {
+        var (s, l) = try make()
+        s.route = Route(lockIDs: [l.id, UUID()], link: "x://", at: at(12))
+        XCTAssertEqual(s.takeRoute(now: at(12, 1))?.lockIDs, [l.id])
+        XCTAssertNil(s.takeRoute(now: at(12, 1)))
+        s.route = Route(lockIDs: [l.id], link: nil, at: at(12))
+        XCTAssertNil(s.takeRoute(now: at(12, 30)))
+        XCTAssertNil(s.route)
+    }
+    func testReadsStateSavedByTheFirstBuild() throws {
+        let (s, l) = try make()
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        json["routeLockID"] = l.id.uuidString
+        let old = try JSONSerialization.data(withJSONObject: json)
+        XCTAssertEqual(try JSONDecoder().decode(AppState.self, from: old).locks, [l])
+    }
     func testSessionIsCapped() throws {
         var (s, l) = try make()
         try s.startWait(l.id, purpose: .open, now: at(12), calendar: cal)

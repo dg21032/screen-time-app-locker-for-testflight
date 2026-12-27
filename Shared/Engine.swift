@@ -10,12 +10,16 @@ enum Engine {
     static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroup") as! String
     static var calendar: Calendar { .current }
 
-    static let file: StateFile = {
+    static let directory: URL = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return FileManager.default.temporaryDirectory }
+        #endif
         guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
             fatalError("App Group \(appGroup) is missing from this target's entitlements")
         }
-        return StateFile(directory: dir)
+        return dir
     }()
+    static let file = StateFile(directory: directory)
 
     // MARK: Shields
 
@@ -93,28 +97,24 @@ enum Engine {
 
     // MARK: Actions
 
-    static func startWait(_ id: UUID, purpose: Purpose) throws {
-        let now = Date()
-        let (request, name) = try file.update {
-            (try $0.startWait(id, purpose: purpose, now: now, calendar: calendar), try $0.lock(id).name)
-        }
-        notifyReady(id, name: name, request: request)
+    /// Several locks can cover one app, so they wait and open together, or not at all.
+    static func startWait(_ ids: [UUID], purpose: Purpose) throws -> WaitRequest? {
+        try file.update { try $0.startWaits(ids, purpose: purpose, now: Date(), calendar: calendar) }
     }
 
-    static func cancelWait(_ id: UUID) throws {
-        try file.update { $0.cancelWait(id, now: Date()) }
-        clearNotification(id)
-    }
-
-    static func open(_ id: UUID, minutes: Int, intention: String?) throws {
-        let state = try file.update { state in
-            let until = try state.open(id, minutes: minutes, intention: intention, now: Date(), calendar: calendar)
-            // If iOS can't promise to relock, this throws and the lock stays shut.
-            try scheduleRelock(id, at: until)
-            return state
+    static func open(_ ids: [UUID], minutes: Int, intention: String?) throws -> Date {
+        let (state, until) = try file.update { state in
+            var ends: [Date] = []
+            for id in ids {
+                let end = try state.open(id, minutes: minutes, intention: intention, now: Date(), calendar: calendar)
+                // If iOS can't promise to relock, this throws and everything stays shut.
+                try scheduleRelock(id, at: end)
+                ends.append(end)
+            }
+            return (state, ends.min() ?? Date())
         }
-        clearNotification(id)
         applyShields(state)
+        return until
     }
 
     static func relock(_ id: UUID) throws {
@@ -125,29 +125,24 @@ enum Engine {
     static func delete(_ id: UUID) throws {
         let state = try file.update { try $0.delete(id, now: Date()); return $0 }
         store(id).clearAllSettings()
-        clearNotification(id)
         applyShields(state)
         try syncMonitoring(state)
     }
 
     // MARK: Notifications
 
-    static func notifyReady(_ id: UUID, name: String, request: WaitRequest) {
+    /// Before iOS 26.5 a shield can't open the app, so the user taps this instead.
+    static func notifyToStart(_ name: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Your wait is over"
-        content.body = request.purpose == .open ? "Still want \(name)? Tap to choose how long." : "You can change \(name) now."
+        content.title = "Tap to start your wait"
+        content.body = "\(name) opens when the timer ends."
         content.sound = .default
-        content.userInfo = ["lock": id.uuidString]
-        let delay = max(1, request.readyAt.timeIntervalSinceNow)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(
-            identifier: id.uuidString, content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "start", content: content, trigger: nil))
     }
 
-    static func clearNotification(_ id: UUID) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id.uuidString])
-        center.removeDeliveredNotifications(withIdentifiers: [id.uuidString])
+    static func clearNotifications() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 }
 
@@ -181,4 +176,8 @@ extension AppState {
 
 func waitText(_ seconds: Int) -> String {
     Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+}
+
+func shortTime(_ seconds: Int) -> String {
+    Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
 }

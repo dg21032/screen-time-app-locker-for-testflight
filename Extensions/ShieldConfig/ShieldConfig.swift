@@ -6,17 +6,21 @@ import UIKit
 
 final class ShieldConfigExtension: ShieldConfigurationDataSource {
     override func configuration(shielding application: Application) -> ShieldConfiguration {
-        make(application.localizedDisplayName, application.token.map { [.app($0)] } ?? [])
+        SeenApps.record(application)
+        return make(application.localizedDisplayName, application.token.map { [.app($0)] } ?? [])
     }
     override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
-        make(application.localizedDisplayName,
+        SeenApps.record(application)
+        return make(application.localizedDisplayName,
              (application.token.map { [.app($0)] } ?? []) + (category.token.map { [.category($0)] } ?? []))
     }
     override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration {
-        make(webDomain.domain, webDomain.token.map { [.web($0)] } ?? [])
+        SeenApps.record(webDomain)
+        return make(webDomain.domain, webDomain.token.map { [.web($0)] } ?? [])
     }
     override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
-        make(webDomain.domain,
+        SeenApps.record(webDomain)
+        return make(webDomain.domain,
              (webDomain.token.map { [.web($0)] } ?? []) + (category.token.map { [.category($0)] } ?? []))
     }
 
@@ -26,22 +30,13 @@ final class ShieldConfigExtension: ShieldConfigurationDataSource {
         let locks = state?.shielding(targets, now: now) ?? []
 
         var subtitle = "Open Holdfast to unlock it."
-        var action = "Start the wait"
+        var action = "Start the timer"
         if let state, let lock = locks.first {
-            let requests = locks.compactMap { state.request($0.id, now: now) }.filter { $0.purpose == .open }
-            if let ready = requests.map(\.readyAt).max(), requests.count == locks.count {
-                if now >= ready {
-                    subtitle = "Your wait is over. Choose how long in Holdfast."
-                    action = "Continue"
-                } else {
-                    subtitle = "Ready at \(ready.formatted(date: .omitted, time: .standard)). You can still walk away."
-                    action = "Check again"
-                }
-            } else if locks.contains(where: { state.opensLeft($0, now: now, calendar: Engine.calendar) == 0 }) {
+            if locks.contains(where: { state.opensLeft($0, now: now, calendar: Engine.calendar) == 0 }) {
                 subtitle = "No opens left today for \(lock.name)."
                 action = "View in Holdfast"
             } else {
-                subtitle = "\(lock.name) opens after a wait of \(waitText(locks.map(\.waitSeconds).max()!))."
+                subtitle = "To open it, watch a timer for \(waitText(locks.map(\.waitSeconds).max()!))."
             }
         }
         let paper = UIColor(red: 0.95, green: 0.95, blue: 0.90, alpha: 1)

@@ -4,18 +4,31 @@ struct WelcomeView: View {
     @EnvironmentObject private var model: Model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 26) {
             Spacer()
-            Image(systemName: "lock.fill").font(.system(size: 52)).foregroundStyle(.tint)
-            Text("Put a wait between you and your apps").font(.largeTitle.bold())
-            Text("Choose apps to lock and how long each lock makes you wait. Your choices stay on this iPhone.")
-                .font(.title3).foregroundStyle(.secondary)
+            Text("Make opening an app take a moment").font(.largeTitle.bold())
+            step("lock.fill", "Pick the apps that pull you in")
+            step("hourglass", "To open one, watch a timer first")
+            step("arrow.uturn.left", "Leave the timer and the app stays locked")
             Spacer()
             Button { Task { await model.authorize() } } label: {
-                Text("Allow Screen Time access").frame(maxWidth: .infinity)
+                Text("Get started").font(.headline).frame(maxWidth: .infinity, minHeight: 54)
+                    .foregroundStyle(Theme.deep)
+                    .background(Theme.amber, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            Text("iPhone will ask to let Holdfast use Screen Time. Your choices stay on this phone.")
+                .font(.footnote).opacity(0.75)
         }
         .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(Theme.paper)
+        .background(Theme.deep)
+    }
+
+    private func step(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon).font(.title2).foregroundStyle(Theme.amber).frame(width: 34)
+            Text(text).font(.title3)
+        }
     }
 }
