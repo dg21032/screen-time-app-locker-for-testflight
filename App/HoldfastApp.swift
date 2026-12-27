@@ -17,7 +17,7 @@ struct HoldfastApp: App {
             }
             .fontDesign(.rounded)
             .environmentObject(model)
-            .tint(.accentColor)
+            .tint(Theme.action)
             .alert(model.alertTitle, isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}
