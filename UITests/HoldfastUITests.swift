@@ -229,7 +229,7 @@ final class HoldfastUITests: XCTestCase {
         app.buttons["way Learn"].tap()
         tapLabel("Current course")
         XCTAssertTrue(app.navigationBars["Learn about"].waitForExistence(timeout: 5))
-        app.buttons["Everything in Science"].tap()
+        app.buttons["Anything in Science, at random"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Topic' AND label CONTAINS 'Science'")).firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing chosen to lock yet")
     }

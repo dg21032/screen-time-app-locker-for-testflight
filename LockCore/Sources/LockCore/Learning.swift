@@ -158,7 +158,7 @@ public struct LearnState: Codable, Sendable {
     public mutating func start(_ topic: String, at level: LearnLevel) { startLevels[topic] = level }
 
     /// Turns a topic, course, category, "current course" or typed topic into the next lesson.
-    /// Courses go wide first: every topic at one level before the next.
+    /// Courses go in order, every topic at one level before the next. Categories pick at random.
     public func next(in scope: String) -> Assignment {
         var topics = [scope]
         if scope == Catalog.current || scope == Catalog.reviews {
@@ -167,7 +167,11 @@ public struct LearnState: Codable, Sendable {
         } else if let course = Catalog.course(named: scope) {
             topics = course.topics
         } else if let category = Catalog.category(named: scope) {
-            topics = category.courses.flatMap(\.topics)
+            // Random course first, so a course with more left isn't picked more often.
+            let last = entries.last?.topic
+            let open = category.courses.map { $0.topics.filter { !isMastered($0) && $0 != last } }.filter { !$0.isEmpty }
+            let topic = (open.randomElement() ?? category.courses.map(\.topics).randomElement()!).randomElement()!
+            return Assignment(topic: topic, level: level(topic))
         }
         let topic = topics.min { level($0) < level($1) }!
         return Assignment(topic: topic, level: level(topic))

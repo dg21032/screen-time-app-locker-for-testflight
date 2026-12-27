@@ -215,7 +215,7 @@ private struct CategoryPage: View {
     var body: some View {
         Page(title: name) {
             Card { ForEach(Catalog.category(named: name)?.courses ?? [], id: \.name) { CourseRow(course: $0) } }
-            LessonButton(title: "Teach me anything in \(name)", scope: name, prominent: false)
+            LessonButton(title: "Surprise me with anything in \(name)", scope: name, prominent: false)
         }
     }
 }
@@ -432,7 +432,7 @@ struct ScopePicker: View {
                 }
                 ForEach(Catalog.all, id: \.name) { category in
                     Section(category.name) {
-                        choice(category.name, "Everything in \(category.name)")
+                        choice(category.name, "Anything in \(category.name), at random")
                         ForEach(category.courses, id: \.name) { course in
                             DisclosureGroup(course.name) {
                                 choice(course.name, "The whole course")

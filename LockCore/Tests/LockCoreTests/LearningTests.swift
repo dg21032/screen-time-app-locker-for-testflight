@@ -59,11 +59,27 @@ final class LearningTests: XCTestCase {
         learn(&s, "Coffee")
         XCTAssertEqual(s.next(in: Catalog.current).course?.name, "Food around the world")
         XCTAssertEqual(s.next(in: Catalog.reviews).course?.name, "Food around the world")
-        XCTAssertEqual(s.next(in: "Nature").course?.name, "Animals")
+        XCTAssertEqual(s.next(in: "Nature").course?.category, "Nature")
         XCTAssertEqual(s.next(in: "Medieval falconry"), .init(topic: "Medieval falconry", level: .beginner))
         learn(&s, "Medieval falconry")
         XCTAssertEqual(s.next(in: Catalog.current).topic, "Medieval falconry")
         XCTAssertEqual(s.ownTopics, ["Medieval falconry"]); XCTAssertNotNil(s.earned[.ownTopic])
+    }
+    func testCategoriesPickRandomSectionsAndTopics() {
+        var s = LearnState()
+        let nature = Catalog.category(named: "Nature")!
+        let picks = (0..<2000).map { _ in s.next(in: "Nature") }
+        XCTAssertEqual(Set(picks.map(\.topic)), Set(nature.courses.flatMap(\.topics)), "every topic comes up")
+        for c in nature.courses { XCTAssertGreaterThan(picks.filter { $0.course == c }.count, 200, c.name) }
+        for _ in 0..<50 {
+            learn(&s, "Nature")
+            XCTAssertNotEqual(s.next(in: "Nature").topic, s.entries.last?.topic, "never the same topic twice in a row")
+        }
+        // Finished topics drop out, until everything is finished.
+        for t in nature.courses.flatMap(\.topics) where t != "Tides" { for _ in 0..<8 { learn(&s, t) } }
+        XCTAssertEqual(s.next(in: "Nature").topic, "Tides")
+        for _ in 0..<8 { learn(&s, "Tides") }
+        XCTAssertEqual(s.next(in: "Nature").course?.category, "Nature")
     }
     func testStartingHigherDoesNotHandOutAchievements() {
         var s = LearnState()
