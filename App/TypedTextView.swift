@@ -27,8 +27,8 @@ struct TypedTextView: UIViewRepresentable {
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
-        view.textColor = UIColor(Theme.paper)
-        view.tintColor = UIColor(Theme.amber)
+        view.textColor = UIColor(Theme.text)
+        view.tintColor = UIColor(Theme.signal)
         view.accessibilityIdentifier = "answer"
         view.accessibilityLabel = "Your answer"
         view.becomeFirstResponder()

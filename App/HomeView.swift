@@ -8,19 +8,16 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if model.state.locks.isEmpty {
-                            empty
-                        } else {
-                            ForEach(model.state.locks) { LockCard(lock: $0, now: context.date) }
-                            BigButton(title: "Lock more apps", prominent: false) { adding = true }
-                        }
+                PageBody {
+                    if model.state.locks.isEmpty {
+                        empty
+                    } else {
+                        ForEach(model.state.locks) { LockCard(lock: $0, now: context.date) }
+                        Card { BigButton(title: "Lock more apps", icon: "plus", prominent: false) { adding = true } }
                     }
-                    .padding(16)
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Theme.ink)
             .navigationTitle("Holdfast")
             .navigationDestination(for: UUID.self) { LockView(id: $0) }
             .sheet(isPresented: $adding) { EditorView(lock: nil) }
@@ -29,11 +26,10 @@ struct HomeView: View {
 
     private var empty: some View {
         Card {
-            Image(systemName: "lock.open.fill").font(.largeTitle).foregroundStyle(.tint)
-            Text("Nothing is locked yet").font(.title2.bold())
-            Text("Pick an app you open too often. You'll have to finish a challenge before it opens: a timer, math, a lesson or exercise.")
-                .foregroundStyle(.secondary)
-            BigButton(title: "Lock an app") { adding = true }
+            Text("Nothing is locked").font(.title2.weight(.semibold))
+            Text("Pick an app you open too often. It then opens only after a challenge: a timer, math, a lesson or exercise.")
+                .foregroundStyle(Theme.dim)
+            BigButton(title: "Lock an app", icon: "plus") { adding = true }
         }
     }
 }
@@ -45,35 +41,59 @@ private struct LockCard: View {
 
     var body: some View {
         let status = model.state.status(lock, now: now, calendar: .current)
+        let left = model.state.opensLeft(lock, now: now, calendar: .current)
         Card {
             NavigationLink(value: lock.id) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(lock.name).font(.title3.bold())
-                        Text(line(status)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(lock.name).font(.title2.weight(.semibold)).tracking(-0.4)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.dim)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.tertiary)
+                    if case .unlocked(let until) = status {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Open").fontWeight(.medium)
+                            Spacer()
+                            Text(countdown(to: until, now: now)).font(.system(.largeTitle, weight: .medium)).tracking(-1).monospacedDigit()
+                        }
+                        .foregroundStyle(Theme.signal)
+                    } else {
+                        HStack {
+                            Text(name(status))
+                            Spacer()
+                            if lock.enabled { Text("\(left) of \(lock.opensPerDay) opens left").monospacedDigit() }
+                        }
+                        .font(.subheadline).foregroundStyle(Theme.dim)
+                        if lock.enabled { Pips(filled: left, total: lock.opensPerDay) }
+                    }
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Press())
+            .accessibilityLabel("\(lock.name), \(spoken(status, left))")
             AppIcons(selection: lock.activitySelection)
             OpenButton(lock: lock, status: status, now: now)
         }
     }
 
-    private func line(_ status: LockStatus) -> String {
+    private func name(_ status: LockStatus) -> String {
         switch status {
         case .off: "Turned off"
         case .idle: "Not locked right now"
-        case .locked, .waiting, .ready: "Locked, \(model.state.opensLeft(lock, now: now, calendar: .current)) of \(lock.opensPerDay) opens left today"
+        case .locked, .waiting, .ready: "Locked"
+        case .unlocked: "Open"
+        }
+    }
+    private func spoken(_ status: LockStatus, _ left: Int) -> String {
+        switch status {
+        case .off, .idle: name(status)
+        case .locked, .waiting, .ready: "Locked, \(left) of \(lock.opensPerDay) opens left today"
         case .unlocked(let until): "Open for \(countdown(to: until, now: now))"
         }
     }
 }
 
-/// The one thing you can do with a lock right now.
+/// The one thing you can do with a lock right now. Locking again is the loud one, opening isn't.
 struct OpenButton: View {
     @EnvironmentObject private var model: Model
     let lock: Lock
@@ -83,14 +103,14 @@ struct OpenButton: View {
     var body: some View {
         switch status {
         case .locked where model.state.opensLeft(lock, now: now, calendar: .current) == 0:
-            Text("No opens left today. Try again tomorrow.").font(.subheadline).foregroundStyle(.secondary)
+            Text("No opens left today. Try again tomorrow.").font(.subheadline).foregroundStyle(Theme.dim)
         case .locked:
-            BigButton(title: "Open", detail: "\(lock.challenge.short) first") {
+            BigButton(title: "Open", detail: "\(lock.challenge.short) first", prominent: false) {
                 model.begin([lock.id], purpose: .open)
             }
             .accessibilityIdentifier("open \(lock.name)")
         case .unlocked:
-            BigButton(title: "Lock it now", prominent: false) { model.attempt { try Engine.relock(lock.id) } }
+            BigButton(title: "Lock it now", icon: "lock.fill") { model.attempt { try Engine.relock(lock.id) } }
         case .off, .idle, .waiting, .ready:
             EmptyView()
         }
@@ -104,22 +124,23 @@ struct TodayCard: View {
     var body: some View {
         let state = model.state
         let walked = state.events.filter { $0.kind == .resisted && Calendar.current.isDate($0.date, inSameDayAs: now) }.count
-        Card {
-            Text("Today").font(.headline)
-            HStack(alignment: .top) {
-                stat(state.opensToday(now: now, calendar: .current), "opened")
-                stat(walked, "walked away")
-                stat(state.locks.reduce(0) { $0 + state.opensLeft($1, now: now, calendar: .current) }, "opens left")
+        Card("Today") {
+            Matrix(columns: 3) {
+                stat(state.opensToday(now: now, calendar: .current), "Opened")
+                stat(walked, "Walked away")
+                stat(state.locks.reduce(0) { $0 + state.opensLeft($1, now: now, calendar: .current) }, "Opens left")
             }
         }
     }
 
     private func stat(_ value: Int, _ label: String) -> some View {
-        VStack(alignment: .leading) {
-            Text("\(value)").font(.title.bold().monospacedDigit())
-            Text(label).font(.footnote).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(value)").font(.system(size: 44, weight: .medium)).tracking(-1.5).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            Text(label).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
         }
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink)
         .accessibilityElement(children: .combine)
     }
 }

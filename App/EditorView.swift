@@ -114,62 +114,75 @@ struct EditorView: View {
         }
     }
 
+    private var rule: Rule {
+        switch kind {
+        case .always: .always
+        case .limit: .dailyLimit(minutes: limitMinutes)
+        case .schedule: .schedule(LockWindow(startMinute: Self.minute(start), endMinute: Self.minute(end), weekdays: weekdays))
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            PageBody {
+                Card("What to lock") {
                     Button { picking = true } label: {
-                        HStack {
+                        HStack(spacing: 12) {
                             if itemCount == 0 {
-                                Label("Choose apps", systemImage: "plus.circle.fill").font(.headline)
+                                Text("Choose apps").fontWeight(.semibold)
+                                Spacer()
+                                Image(systemName: "plus").fontWeight(.semibold).accessibilityHidden(true)
                             } else {
                                 AppIcons(selection: selection)
                                 Spacer()
-                                Text("Change")
+                                Text("Change").fontWeight(.semibold)
                             }
-                        }.frame(minHeight: 36)
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 54).field()
                     }
-                    TextField("Name (optional)", text: $name)
-                } header: { Text("What to lock") } footer: {
+                    .buttonStyle(Press())
+                    TextField("", text: $name, prompt: Text("Name (optional)").foregroundStyle(Theme.dim))
+                        .padding(.horizontal, 14).frame(minHeight: 54).field()
                     if tooMany {
-                        Text("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.")
-                            .foregroundStyle(.red)
+                        note("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.").foregroundStyle(.red)
                     }
                 }
-                Section {
+                Card("To open it") {
                     ways
                     options
-                } header: { Text("To open it") } footer: { Text(wayNote) }
-                Section {
-                    Stepper("\(opens) open\(opens == 1 ? "" : "s") a day", value: $opens, in: 0...50)
-                    if original != nil { Toggle("Lock is on", isOn: $enabled) }
-                } header: { Text("Opens per day") } footer: {
-                    Text(original == nil ? "Check everything before you save. After that, any change takes a \(AppState.editWaitSeconds)-second wait first."
-                                         : "You can save once. Another change takes another \(AppState.editWaitSeconds)-second wait.")
+                    note(wayNote)
                 }
-                Section("Then it stays open for up to") {
+                Card("Opens") {
+                    Count(title: "\(opens) open\(opens == 1 ? "" : "s") a day", value: $opens, range: 0...50)
+                    Text("Each one lasts up to").padding(.top, 6)
                     TimeChips(presets: [300, 600, 900, 1800, 3600], seconds: $maxSession.asSeconds) {
-                        Stepper("\(maxSession) minutes", value: $maxSession, in: 1...240)
+                        Count(title: "\(maxSession) minutes", value: $maxSession, range: 1...240)
                     }
                 }
-                Section("When to lock it") {
-                    ForEach(Kind.allCases, id: \.self) { option in
-                        Button { kind = option } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(option.rawValue).foregroundStyle(Color.primary)
-                                    Text(option.detail).font(.footnote).foregroundStyle(Color.secondary)
+                Card("When it's locked") {
+                    VStack(spacing: 0) {
+                        ForEach(Kind.allCases, id: \.self) { option in
+                            Button { kind = option } label: {
+                                HStack(spacing: 14) {
+                                    Rectangle().fill(kind == option ? Theme.text : Color.clear).frame(width: 12, height: 12)
+                                        .padding(4).overlay { Rectangle().strokeBorder(kind == option ? Theme.text : Theme.dim) }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.rawValue).fontWeight(.medium)
+                                        Text(option.detail).font(.footnote).foregroundStyle(Theme.dim)
+                                    }
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer()
-                                if kind == option { Image(systemName: "checkmark").fontWeight(.bold) }
+                                .padding(.vertical, 12)
                             }
-                        }.accessibilityAddTraits(kind == option ? .isSelected : [])
+                            .buttonStyle(Press()).accessibilityAddTraits(kind == option ? .isSelected : [])
+                            if option != Kind.allCases.last { Line() }
+                        }
                     }
                     switch kind {
                     case .always: EmptyView()
                     case .limit:
                         TimeChips(presets: [900, 1800, 3600, 7200], seconds: $limitMinutes.asSeconds) {
-                            Stepper("\(limitMinutes) minutes a day", value: $limitMinutes, in: 1...720)
+                            Count(title: "\(limitMinutes) minutes a day", value: $limitMinutes, range: 1...720)
                         }
                     case .schedule:
                         DatePicker("From", selection: $start, displayedComponents: .hourAndMinute)
@@ -177,14 +190,15 @@ struct EditorView: View {
                         WeekdayPicker(selection: $weekdays)
                     }
                 }
+                if original != nil {
+                    Card { Toggle("Lock is on", isOn: $enabled).fontWeight(.medium).tint(Theme.signal) }
+                }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
             .navigationBarTitleDisplayMode(.inline)
             .familyActivityPicker(isPresented: $picking, selection: $selection)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("Can't save this lock", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}
@@ -192,23 +206,42 @@ struct EditorView: View {
         }
     }
 
+    /// Always in view, because changing your mind after saving costs a wait.
+    private var saveBar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(itemCount == 0 ? "Choose something to lock" : "\(challenge.short), then up to \(shortTime(maxSession * 60))")
+                    .font(.subheadline.weight(.medium))
+                Text(original == nil ? "After you save, any change takes a \(AppState.editWaitSeconds)-second wait first."
+                                     : "You can save once. Another change takes another \(AppState.editWaitSeconds)-second wait.")
+                    .font(.footnote).foregroundStyle(Theme.dim)
+            }
+            BigButton(title: "Save", icon: "checkmark", action: save).disabled(!canSave)
+        }
+        .padding(16)
+        .background(Theme.ink)
+        .overlay(alignment: .top) { Line() }
+    }
+
+    private func note(_ text: String) -> some View { Text(text).font(.footnote).foregroundStyle(Theme.dim) }
+
     private var ways: some View {
-        HStack(spacing: 8) {
+        Matrix(columns: 4) {
             ForEach(Way.allCases, id: \.self) { option in
                 let on = way == option
                 Button { way = option } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         Image(systemName: option.icon).font(.title3).frame(height: 24)
                         Text(option.rawValue).font(.subheadline.weight(.semibold))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 68)
-                    .foregroundStyle(on ? Theme.onAction : Color.primary)
-                    .background(on ? Theme.action : Theme.quiet, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(maxWidth: .infinity, minHeight: 78)
+                    .foregroundStyle(on ? Theme.ink : Theme.text)
+                    .background(on ? Theme.text : Theme.ink)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("way \(option.rawValue)")
             }
         }
-        .padding(.vertical, 4)
+        .sensoryFeedback(.selection, trigger: way)
     }
 
     @ViewBuilder private var options: some View {
@@ -220,21 +253,27 @@ struct EditorView: View {
                 }.frame(height: 130)
             }
         case .math:
-            Picker("Level", selection: $level) { ForEach(MathLevel.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
-            Stepper("\(problems) correct answers", value: $problems, in: 1...50)
+            Segments(options: MathLevel.allCases, selection: $level) { $0.label }
+            Count(title: "\(problems) correct answer\(problems == 1 ? "" : "s")", value: $problems, range: 1...50)
         case .learn:
             NavigationLink { ScopePicker(scope: $topic) } label: {
-                LabeledContent("Topic", value: topic == Catalog.current ? "Current course" : topic == Catalog.reviews ? "Reviews" : topic)
+                HStack(spacing: 12) {
+                    Text("Topic").foregroundStyle(Theme.dim)
+                    Spacer()
+                    Text(topic == Catalog.current ? "Current course" : topic == Catalog.reviews ? "Reviews" : topic).fontWeight(.medium)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.dim).accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 54).field()
             }
-            Stepper("\(questions) correct answers", value: $questions, in: 1...20)
+            .buttonStyle(Press())
+            Count(title: "\(questions) correct answer\(questions == 1 ? "" : "s")", value: $questions, range: 1...20)
         case .move:
-            Picker("Exercise", selection: $move) {
-                Text("Steps").tag(MoveKind.steps); Text("Squats").tag(MoveKind.squats); Text("Push-ups").tag(MoveKind.pushups)
+            Segments(options: [MoveKind.steps, .squats, .pushups], selection: $move) {
+                $0 == .steps ? "Steps" : $0 == .squats ? "Squats" : "Push-ups"
             }
-            .pickerStyle(.segmented)
             .onChange(of: move) { reps = move == .steps ? 100 : 10 }
-            if move == .steps { Stepper("\(reps) steps", value: $reps, in: 10...5000, step: 10) }
-            else { Stepper("\(reps) \(move == .squats ? "squats" : "push-ups")", value: $reps, in: 1...200) }
+            if move == .steps { Count(title: "\(reps) steps", value: $reps, range: 10...5000, step: 10) }
+            else { Count(title: "\(reps) \(move == .squats ? "squats" : "push-ups")", value: $reps, range: 1...200) }
         }
     }
 
@@ -259,11 +298,6 @@ struct EditorView: View {
 
     private func save() {
         guard let data = try? JSONEncoder().encode(selection) else { return }
-        let rule: Rule = switch kind {
-        case .always: .always
-        case .limit: .dailyLimit(minutes: limitMinutes)
-        case .schedule: .schedule(LockWindow(startMinute: Self.minute(start), endMinute: Self.minute(end), weekdays: weekdays))
-        }
         let typed = name.trimmingCharacters(in: .whitespaces)
         let lock = Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
                         rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
@@ -281,16 +315,17 @@ private struct WeekdayPicker: View {
     @Binding var selection: Set<Int>
 
     var body: some View {
-        HStack {
+        Matrix(columns: 7) {
             ForEach(1...7, id: \.self) { day in
                 let on = selection.contains(day)
                 Button(Calendar.current.veryShortStandaloneWeekdaySymbols[day - 1]) {
                     if on { selection.remove(day) } else { selection.insert(day) }
                 }
                 .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(on ? Theme.action : Theme.quiet, in: Circle())
-                .foregroundStyle(on ? Theme.onAction : Color.primary)
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(on ? Theme.text : Theme.ink)
+                .foregroundStyle(on ? Theme.ink : Theme.text)
                 .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

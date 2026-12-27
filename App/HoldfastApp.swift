@@ -6,9 +6,12 @@ struct HoldfastApp: App {
     @StateObject private var model = Model.shared
     @Environment(\.scenePhase) private var phase
 
-    #if DEBUG
-    init() { Demo.prepare() }
-    #endif
+    init() {
+        Theme.apply()
+        #if DEBUG
+        Demo.prepare()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -19,9 +22,9 @@ struct HoldfastApp: App {
                 root
                 #endif
             }
-            .fontDesign(.rounded)
             .environmentObject(model)
-            .tint(Theme.action)
+            .foregroundStyle(Theme.text)
+            .tint(Theme.text)
             .alert(model.alertTitle, isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}

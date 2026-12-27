@@ -26,38 +26,40 @@ struct ChallengeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Button { model.cancelWait() } label: {
-                    Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
-                        .background(Theme.paper.opacity(0.14), in: Circle())
+                    Image(systemName: "xmark").fontWeight(.semibold).frame(width: 46, height: 46).field()
                 }
+                .buttonStyle(Press())
                 .accessibilityLabel(wait.practice ? "Stop practising" : "Never mind")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    Text(title).fontWeight(.semibold).lineLimit(1)
                     if wait.stages.count > 1 {
-                        Text("Step \(wait.index + 1) of \(wait.stages.count)").font(.subheadline).opacity(0.8)
+                        Text("Step \(wait.index + 1) of \(wait.stages.count)").font(.footnote).foregroundStyle(Theme.dim)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 if wait.purpose == .open, !wait.practice {
                     Menu {
                         Picker("Open for", selection: $minutes) {
                             ForEach(choices, id: \.self) { Text(shortTime($0 * 60)).tag($0) }
                         }
                     } label: {
-                        Label("For \(shortTime(minutes * 60))", systemImage: "chevron.up.chevron.down")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).frame(minHeight: 44)
-                            .background(Theme.paper.opacity(0.14), in: Capsule())
+                        HStack(spacing: 8) {
+                            Text("For \(shortTime(minutes * 60))").lineLimit(1).fixedSize()
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                        }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        .padding(.horizontal, 14).frame(minHeight: 46).field()
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 10)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            Line()
 
             stage.id("\(wait.index)\(swapped)").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .foregroundStyle(Theme.paper)
-        .tint(Theme.amber)
-        .background(Theme.deep.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
+        .foregroundStyle(Theme.text)
+        .tint(Theme.signal)
+        .background(Theme.ink.ignoresSafeArea())
         .onChange(of: wait.index) { swapped = false }
     }
 
@@ -92,29 +94,21 @@ func secondsLeft(_ until: Date) -> Int { max(0, Int(until.timeIntervalSinceNow.r
     tick(0)
 }
 
-/// The amber button that moves a challenge forward.
+/// Moves a challenge forward.
 struct NextButton: View {
     let title: String
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.headline).monospacedDigit()
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(Theme.deep)
-                .background(Theme.amber.opacity(enabled ? 1 : 0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
+    var body: some View { BigButton(title: title, action: action) }
 }
 
 struct ProgressDots: View {
     let done: Int, total: Int
     var body: some View {
-        VStack(spacing: 8) {
-            ProgressView(value: Double(min(done, total)), total: Double(total)).tint(Theme.amber)
-            Text("\(done) of \(total) correct").font(.subheadline.monospacedDigit()).opacity(0.85).accessibilityIdentifier("score")
+        VStack(alignment: .leading, spacing: 10) {
+            Pips(filled: done, total: total, color: Theme.signal)
+            Text("\(done) of \(total) correct").font(.subheadline).monospacedDigit().foregroundStyle(Theme.dim).accessibilityIdentifier("score")
         }
+        .animation(.easeOut(duration: 0.3), value: done)
     }
 }
 
@@ -123,12 +117,11 @@ struct SwapOffer: View {
     let reason: String
     let swap: () -> Void
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-            Text(reason).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 20) {
+            Text(reason).font(.title3.weight(.medium)).lineSpacing(3)
             NextButton(title: "Do 10 hard math problems instead", action: swap)
         }
-        .padding(24)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -147,19 +140,18 @@ private struct TimerStage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                TimelineView(.periodic(from: startedAt, by: 1)) { circle(now: $0.date) }
+            VStack(spacing: 22) {
+                TimelineView(.periodic(from: startedAt, by: 1)) { dial(now: $0.date) }
                 if finished { NextButton(title: "Continue", action: done) }
                 QuoteCard()
                 if asksWhy {
-                    TextField("", text: $intention, prompt: Text("What for? (optional)").foregroundStyle(Theme.paper.opacity(0.6)))
-                        .padding(14)
-                        .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    TextField("", text: $intention, prompt: Text("What for? (optional)").foregroundStyle(Theme.dim))
+                        .padding(.horizontal, 14).frame(minHeight: 54).field()
                 }
                 Text(finished ? "Take your time. Leaving Holdfast still cancels it." : "Stay on this screen. If you leave, the timer cancels.")
-                    .font(.footnote).opacity(0.8).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(24)
+            .padding(.horizontal, 16).padding(.vertical, 28)
         }
         .scrollDismissesKeyboard(.interactively)
         .task {
@@ -171,30 +163,51 @@ private struct TimerStage: View {
         .sensoryFeedback(.success, trigger: finished)
     }
 
-    private func circle(now: Date) -> some View {
+    private func dial(now: Date) -> some View {
         let elapsed = max(0, now.timeIntervalSince(startedAt))
         let inhaling = Int(elapsed) / 4 % 2 == 0
         return ZStack {
-            Circle().fill(Theme.paper.opacity(0.1))
-                .scaleEffect(reduceMotion || inhaling ? 0.92 : 0.6)
+            Dial(fraction: finished ? 1 : elapsed / Double(max(1, seconds)))
+            Circle().strokeBorder(Theme.line)
+                .padding(34)
+                .scaleEffect(reduceMotion || inhaling ? 1 : 0.8)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 4), value: inhaling)
-            Circle().stroke(Theme.paper.opacity(0.15), lineWidth: 10)
-            Circle().trim(from: 0, to: min(1, elapsed / Double(max(1, seconds))))
-                .stroke(Theme.amber, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: elapsed)
-            VStack(spacing: 4) {
-                if finished {
-                    Image(systemName: "checkmark").font(.system(size: 60, weight: .bold)).foregroundStyle(Theme.amber)
-                    Text("Done").font(.title3.bold())
-                } else {
-                    Text(countdown(to: readyAt, now: now)).font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
-                    Text(inhaling ? "Breathe in" : "Breathe out").opacity(0.8)
+            VStack(spacing: 2) {
+                Text(finished ? "Done" : countdown(to: readyAt, now: now))
+                    .font(.system(size: 60, weight: .medium)).tracking(-2).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(finished ? Theme.signal : Theme.text)
+                if !finished { Text(inhaling ? "Breathe in" : "Breathe out").font(.subheadline).foregroundStyle(Theme.dim) }
+            }
+            .padding(.horizontal, 62)
+        }
+        .frame(width: 290, height: 290)
+    }
+}
+
+/// Marks around a circle that fill in as time passes. The bright one is now.
+private struct Dial: View {
+    let fraction: Double
+    private let count = 120
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2), outer = min(size.width, size.height) / 2 - 1
+            let filled = Int(min(max(fraction, 0), 1) * Double(count))
+            for i in 0..<count {
+                let angle = Double(i) / Double(count) * 2 * Double.pi - Double.pi / 2
+                let length: CGFloat = i == filled || i % 10 == 0 ? 20 : 11
+                func point(_ radius: CGFloat) -> CGPoint {
+                    CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle)))
                 }
+                var mark = Path()
+                mark.move(to: point(outer - length))
+                mark.addLine(to: point(outer))
+                let color = filled == count || i == filled ? Theme.signal : i < filled ? Theme.text : Theme.line
+                context.stroke(mark, with: .color(color), lineWidth: i == filled ? 3 : 1.5)
             }
         }
-        .frame(width: 250, height: 250)
-        .padding(6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -203,12 +216,13 @@ private struct QuoteCard: View {
     @State private var quote = Quotes.real.randomElement()!
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(quote.text).font(.system(.title3, design: .serif).weight(.semibold)).lineSpacing(3)
-            Text(quote.credit).font(.footnote).opacity(0.8)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(quote.text).font(.title3.weight(.medium)).tracking(-0.2).lineSpacing(3)
+            Text(quote.credit).font(.footnote).foregroundStyle(Theme.dim)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, minHeight: 110)
+        .padding(.top, 20)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+        .overlay(alignment: .top) { Line() }
         .id(quote).transition(.opacity)
         .accessibilityElement(children: .combine).accessibilityIdentifier("quote")
         .task {
@@ -253,22 +267,22 @@ private struct MathStage: View {
                 ProgressDots(done: drill.solved, total: drill.needed)
                 // Hidden while Siri or Control Center covers the app.
                 Text(phase == .active ? drill.problem.text : " ")
-                    .font(.system(size: drill.problem.text.count > 40 ? 24 : 34, weight: .bold, design: .rounded))
-                    .multilineTextAlignment(.center).frame(minHeight: 90)
+                    .font(.system(size: drill.problem.text.count > 40 ? 24 : 40, weight: .medium)).tracking(-0.6).monospacedDigit()
+                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
                     .accessibilityIdentifier("problem")
-                TextField("", text: $typed, prompt: Text("Answer").foregroundStyle(Theme.paper.opacity(0.5)))
+                TextField("", text: $typed, prompt: Text("Answer").foregroundStyle(Theme.dim))
                     .keyboardType(.numberPad).focused($focused)
-                    .font(.title.bold().monospacedDigit()).multilineTextAlignment(.center)
-                    .padding(12)
-                    .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .font(.title2.weight(.medium)).monospacedDigit()
+                    .padding(.horizontal, 14).frame(minHeight: 58).field()
                     .accessibilityIdentifier("number")
                 NextButton(title: pause > 0 ? "Next try in \(pause)" : "Check") { check() }
                     .disabled(pause > 0 || Int(typed) == nil)
                     .accessibilityIdentifier("check")
-                Text(message).font(.subheadline).multilineTextAlignment(.center).opacity(0.9).accessibilityIdentifier("message")
+                Text(message).font(.subheadline).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("message")
             }
-            .padding(20)
+            .padding(.horizontal, 16).padding(.vertical, 20)
         }
+        .sensoryFeedback(trigger: drill.solved) { $1 > $0 ? .success : .error }
         .task(id: drill.blockedUntil) {
             pause = 0
             if let until = drill.blockedUntil { try? await countDown(until) { pause = $0 } }
@@ -331,7 +345,7 @@ private struct LearnStage: View {
                     ProgressDots(done: correct, total: count)
                     content
                 }
-                .padding(20)
+                .padding(.horizontal, 16).padding(.vertical, 20)
             }
             .scrollDismissesKeyboard(.interactively)
             .task(id: round) { await load() }
@@ -348,13 +362,13 @@ private struct LearnStage: View {
         case .judging: busy("Checking your answer")
         case .failed:
             SwapOffer(reason: "The on-device AI couldn't do that. It may not teach some topics.", swap: swap)
-            Button("Try another lesson") { round += 1 }.frame(maxWidth: .infinity, minHeight: 44)
+            Button("Try another lesson") { round += 1 }.foregroundStyle(Theme.text).fontWeight(.medium).padding(.horizontal, 16).frame(minHeight: 44)
         case .lesson: if let lesson { reading(lesson) }
         case .question: if let lesson { answering(lesson) }
         case .result(let verdict):
-            Label(verdict.correct ? "Correct" : "Not quite", systemImage: verdict.correct ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
-                .font(.title2.bold())
-            Text(verdict.outcome == .partly ? lesson?.takeaway ?? verdict.feedback : verdict.feedback).font(.title3)
+            Label(verdict.correct ? "Correct" : "Not quite", systemImage: verdict.correct ? "checkmark" : "arrow.counterclockwise")
+                .font(.title.weight(.semibold)).foregroundStyle(verdict.correct ? Theme.signal : Theme.text)
+            Text(verdict.outcome == .partly ? lesson?.takeaway ?? verdict.feedback : verdict.feedback).font(.title3).lineSpacing(3)
             if !verdict.correct, reviewing != nil, let lesson {
                 Text("Here's the lesson again. It will come back tomorrow.").font(.subheadline).opacity(0.85)
                 Text(lesson.text).lineSpacing(4)
@@ -364,20 +378,19 @@ private struct LearnStage: View {
                 if correct >= count { done() } else { round += 1 }
             }
             if practice, correct >= count {
-                Button("Keep learning") { round += 1 }.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                BigButton(title: "Keep learning", prominent: false) { round += 1 }
             }
         }
     }
 
     @ViewBuilder private func rewards(_ reward: LearnState.Reward) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("\(reward.points) points", systemImage: "plus.circle.fill")
-            if let level = reward.finishedLevel { Label("\(level.label) finished in \(assignment.topic)", systemImage: "arrow.up.circle.fill") }
+            Label("\(reward.points) points", systemImage: "plus")
+            if let level = reward.finishedLevel { Label("\(level.label) finished in \(assignment.topic)", systemImage: "arrow.up") }
             ForEach(reward.achievements, id: \.self) { Label("New badge: \($0.title)", systemImage: $0.icon) }
         }
-        .font(.headline).foregroundStyle(Theme.amber)
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fontWeight(.medium)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).field()
     }
 
     private func busy(_ text: String) -> some View {
@@ -386,49 +399,47 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func reading(_ lesson: Lesson) -> some View {
-        Text("\(assignment.topic), \(assignment.level.label)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
-        Text(lesson.title).font(.title2.bold())
-        Text(lesson.text).font(.title3).lineSpacing(4)
+        Text("\(assignment.topic), \(assignment.level.label)").font(.subheadline).foregroundStyle(Theme.dim)
+        Text(lesson.title).font(.title.weight(.semibold)).tracking(-0.6)
+        Text(lesson.text).font(.title3).lineSpacing(5)
         ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-            Text(reply).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Text(reply).padding(14).frame(maxWidth: .infinity, alignment: .leading).field()
         }
         HStack {
-            TextField("", text: $asking, prompt: Text("Ask about this").foregroundStyle(Theme.paper.opacity(0.6)))
+            TextField("", text: $asking, prompt: Text("Ask about this").foregroundStyle(Theme.dim))
                 .submitLabel(.send).onSubmit(ask)
             if thinking { ProgressView() } else {
-                Button("Ask", action: ask).fontWeight(.semibold).disabled(asking.isEmpty).frame(minHeight: 44)
+                Button("Ask", action: ask).fontWeight(.semibold).foregroundStyle(asking.isEmpty ? Theme.dim : Theme.text).disabled(asking.isEmpty)
             }
         }
-        .padding(.horizontal, 14)
-        .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 14).frame(minHeight: 54).field()
         NextButton(title: readingLeft > 0 ? "Read it first (\(readingLeft))" : "Hide the lesson and answer") { step = .question }
             .disabled(readingLeft > 0).accessibilityIdentifier("ready")
         Text("You'll get a question about this from memory.").font(.footnote).opacity(0.8)
-        Button("This seems wrong. Give me another lesson") { round += 1 }.font(.subheadline).frame(minHeight: 44)
+        Button("This seems wrong. Give me another lesson") { round += 1 }.font(.subheadline).foregroundStyle(Theme.text).frame(minHeight: 44)
     }
 
     @ViewBuilder private func answering(_ lesson: Lesson) -> some View {
         if reviewing != nil {
-            Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
+            Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline).foregroundStyle(Theme.signal)
         }
-        Text(lesson.question).font(.title3.bold())
+        Text(lesson.question).font(.title2.weight(.semibold)).tracking(-0.4)
         // One slot above the box, so a message never moves the button under the keyboard.
         if let hint {
-            Text(hint).foregroundStyle(Theme.amber).accessibilityIdentifier("hint")
+            Text(hint).foregroundStyle(Theme.signal).accessibilityIdentifier("hint")
         } else {
             Text("Use your own words. Any correct answer counts, even if it wasn't in the lesson.").font(.footnote).opacity(0.8)
         }
         TypedTextView(text: $answer)
             .frame(height: 110).padding(8)
-            .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .field()
             // A rejection is about the old text. A tutor's hint is still useful while typing.
             .onChange(of: answer) { if !hintIsFromTutor { hint = nil } }
         let left = AnswerCheck.wordsLeft(answer)
         NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
             .disabled(left > 0).accessibilityIdentifier("submit")
         Button("Ask me a different question") { Task { await changeQuestion(lesson) } }
-            .font(.headline).frame(maxWidth: .infinity, minHeight: 44).accessibilityIdentifier("different")
+            .foregroundStyle(Theme.text).fontWeight(.medium).frame(minHeight: 44).accessibilityIdentifier("different")
     }
 
     /// Stays on the same topic, so there's nothing new to read.
@@ -543,12 +554,13 @@ private struct StepsStage: View {
             if watcher.unavailable {
                 SwapOffer(reason: "Holdfast can't count your steps. Allow Motion & Fitness for Holdfast in Settings.", swap: swap)
             } else {
-                VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
+                    Spacer()
                     BigCount(count: watcher.steps, goal: goal, unit: "steps")
                     Text("Walk with your phone in your hand and this screen open. The count can lag a few seconds.")
-                        .font(.subheadline).multilineTextAlignment(.center).opacity(0.85)
-                    Button("I can't walk right now. Do 10 hard math problems", action: swap).font(.subheadline).frame(minHeight: 44)
-                }.padding(24)
+                        .font(.subheadline).foregroundStyle(Theme.dim)
+                    Button("I can't walk right now. Do 10 hard math problems", action: swap).font(.subheadline).foregroundStyle(Theme.text).frame(minHeight: 44)
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onAppear { watcher.start() }
@@ -574,20 +586,21 @@ private struct RepsStage: View {
             if camera.unavailable {
                 SwapOffer(reason: "Holdfast counts these with the front camera. Allow Camera for Holdfast in Settings.", swap: swap)
             } else {
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
                     CameraPreview(session: camera.session)
                         .overlay(alignment: .top) {
                             Text(camera.seesBody ? "I can see you" : "Step back until your whole body shows")
-                                .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Theme.deep.opacity(0.85), in: Capsule()).padding(10)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(camera.seesBody ? Theme.signal : Theme.text)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(Theme.ink.opacity(0.85), in: Theme.shape).padding(10)
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(Theme.shape).overlay { Theme.shape.strokeBorder(camera.seesBody ? Theme.signal : Theme.line) }
                     BigCount(count: camera.count, goal: goal, unit: kind == .squats ? "squats" : "push-ups")
                     Text(kind == .squats ? "Prop your phone up and face it. Go down until your thighs are level."
                                          : "Prop your phone up so it sees you from the side. Bend your elbows all the way.")
-                        .font(.subheadline).multilineTextAlignment(.center).opacity(0.85)
-                    Button("I can't do this now. Do 10 hard math problems", action: swap).font(.subheadline).frame(minHeight: 44)
-                }.padding(.horizontal, 20)
+                        .font(.subheadline).foregroundStyle(Theme.dim)
+                    Button("I can't do this now. Do 10 hard math problems", action: swap).font(.subheadline).foregroundStyle(Theme.text).frame(minHeight: 44)
+                }.padding(.horizontal, 16).padding(.top, 16)
             }
         }
         .task { await camera.start() }
@@ -599,9 +612,15 @@ private struct RepsStage: View {
 private struct BigCount: View {
     let count: Int, goal: Int, unit: String
     var body: some View {
-        VStack(spacing: 0) {
-            Text("\(min(count, goal))").font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit()).contentTransition(.numericText())
-            Text("of \(goal) \(unit)").font(.headline)
-        }.accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("\(min(count, goal))").font(.system(size: 80, weight: .medium)).tracking(-3).monospacedDigit().contentTransition(.numericText())
+                Text("of \(goal) \(unit)").font(.title3).foregroundStyle(Theme.dim)
+            }
+            Pips(filled: min(count, goal), total: goal, color: Theme.signal)
+        }
+        .animation(.easeOut(duration: 0.25), value: count)
+        .sensoryFeedback(.increase, trigger: count)
+        .accessibilityElement(children: .combine)
     }
 }

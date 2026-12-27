@@ -3,46 +3,237 @@ import LockCore
 import ManagedSettings
 import SwiftUI
 
+/// Always dark. White does the work; `signal` marks only what's live, moving or needs a look.
 enum Theme {
-    static let deep = Color(red: 0.07, green: 0.20, blue: 0.19)
-    static let paper = Color(red: 0.95, green: 0.95, blue: 0.90)
-    static let amber = Color(red: 0.96, green: 0.74, blue: 0.36)
-    /// Main buttons: deep green in light mode, amber in dark mode.
-    static let action = Color(UIColor { UIColor($0.userInterfaceStyle == .dark ? amber : deep) })
-    static let onAction = Color(UIColor { UIColor($0.userInterfaceStyle == .dark ? deep : paper) })
-    static let quiet = action.opacity(0.13)
-}
+    static let ink = Color(red: 0.035, green: 0.039, blue: 0.043)
+    static let text = Color(red: 0.95, green: 0.955, blue: 0.945)
+    static let dim = text.opacity(0.62)
+    static let line = text.opacity(0.17)
+    static let fill = text.opacity(0.07)
+    static let signal = Color(red: 0.875, green: 0.945, blue: 0.25)
+    static let shape = RoundedRectangle(cornerRadius: 3)
 
-struct Card<Content: View>: View {
-    @ViewBuilder let content: Content
+    /// Flat system bars that match the pages.
+    @MainActor static func apply() {
+        let bar = UINavigationBarAppearance()
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = UIColor(ink)
+        bar.shadowColor = .clear
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 36, weight: .semibold))
+        bar.largeTitleTextAttributes = [.font: large, .kern: -1.0, .foregroundColor: UIColor(text)]
+        bar.titleTextAttributes = [.foregroundColor: UIColor(text)]
+        UINavigationBar.appearance().standardAppearance = bar
+        UINavigationBar.appearance().compactAppearance = bar
+        UINavigationBar.appearance().scrollEdgeAppearance = bar
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) { content }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        let tabs = UITabBarAppearance()
+        tabs.configureWithOpaqueBackground()
+        tabs.backgroundColor = UIColor(ink)
+        tabs.shadowColor = UIColor(line)
+        for item in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
+            item.normal.iconColor = UIColor(dim)
+            item.normal.titleTextAttributes = [.foregroundColor: UIColor(dim)]
+            item.selected.iconColor = UIColor(text)
+            item.selected.titleTextAttributes = [.foregroundColor: UIColor(text)]
+        }
+        UITabBar.appearance().standardAppearance = tabs
+        UITabBar.appearance().scrollEdgeAppearance = tabs
     }
 }
 
-/// Full-width button used for the one main action in a card or screen.
+// MARK: Layout
+
+struct Line: View {
+    var body: some View { Theme.line.frame(height: 1).accessibilityHidden(true) }
+}
+
+/// A scrolling page of `Card`s.
+struct PageBody<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.horizontal, 16).padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.ink)
+    }
+}
+
+/// One section of a page, ruled off from the one above it.
+struct Card<Content: View>: View {
+    var title: String?
+    @ViewBuilder let content: Content
+
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let title { Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.dim).accessibilityAddTraits(.isHeader) }
+            content
+        }
+        .padding(.vertical, 22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Line() }
+    }
+}
+
+/// A name on the left and its value on the right.
+struct SpecRow: View {
+    let title: String, value: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(title).foregroundStyle(Theme.dim)
+            Spacer(minLength: 0)
+            Text(value).fontWeight(.medium).monospacedDigit().multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Cells split by hairlines.
+struct Matrix<Content: View>: View {
+    var columns = 2
+    @ViewBuilder let content: Content
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: columns), spacing: 1) { content }
+            .padding(1).background(Theme.line)
+            // The lines are see-through, so the page colour goes underneath.
+            .background(Theme.ink).clipShape(Theme.shape)
+    }
+}
+
+// MARK: Controls
+
+struct Press: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1).contentShape(Rectangle())
+    }
+}
+
+/// Full-width button. Prominent for the one thing a screen wants you to do.
 struct BigButton: View {
     let title: String
     var detail: String?
+    var icon = "arrow.right"
     var prominent = true
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 1) {
-                Text(title).font(.headline)
-                if let detail { Text(detail).font(.footnote).opacity(0.85) }
+            HStack(spacing: 12) {
+                Text(title).fontWeight(.semibold).monospacedDigit().multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let detail {
+                    Text(detail).font(.subheadline).opacity(0.75).multilineTextAlignment(.trailing)
+                } else {
+                    Image(systemName: icon).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(prominent ? Theme.onAction : Color.primary)
-            .background(prominent ? Theme.action : Theme.quiet,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(prominent ? Theme.ink : Theme.text)
+            .background(prominent ? Theme.text : Theme.fill, in: Theme.shape)
+            .overlay { if !prominent { Theme.shape.strokeBorder(Theme.line) } }
+            .opacity(enabled ? 1 : 0.4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press())
+    }
+}
+
+/// Pick one of a few, side by side.
+struct Segments<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let title: (Option) -> String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let on = selection == option
+                Button { selection = option } label: {
+                    Text(title(option)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(on ? Theme.ink : Theme.text)
+                        .background(on ? Theme.text : Color.clear)
+                }
+                .buttonStyle(Press())
+                .overlay(alignment: .leading) { if option != options.first { Theme.line.frame(width: 1) } }
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .clipShape(Theme.shape)
+        .overlay { Theme.shape.strokeBorder(Theme.line) }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// A number with less and more keys. Hold one to keep going.
+struct Count: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var step = 1
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title).fontWeight(.medium).monospacedDigit()
+            Spacer(minLength: 12)
+            HStack(spacing: 0) {
+                key("minus", "Less", -step).disabled(value <= range.lowerBound)
+                Theme.line.frame(width: 1, height: 44)
+                key("plus", "More", step).disabled(value >= range.upperBound)
+            }
+            .overlay { Theme.shape.strokeBorder(Theme.line) }
+        }
+        .sensoryFeedback(.selection, trigger: value)
+    }
+
+    private func key(_ icon: String, _ label: String, _ change: Int) -> some View {
+        Button { value = min(max(value + change, range.lowerBound), range.upperBound) } label: {
+            Image(systemName: icon).fontWeight(.medium).frame(width: 52, height: 44)
+        }
+        .buttonStyle(Press()).buttonRepeatBehavior(.enabled)
+        .accessibilityLabel("\(label), \(title)")
+    }
+}
+
+extension View {
+    /// The box around anything you type into.
+    func field() -> some View {
+        background(Theme.fill, in: Theme.shape).overlay { Theme.shape.strokeBorder(Theme.line) }
+    }
+}
+
+// MARK: Gauges. The number is always written next to them, so VoiceOver skips them.
+
+struct Bar: View {
+    let value: Double
+    var color = Theme.text
+    var body: some View {
+        Theme.line.frame(height: 3)
+            .overlay(alignment: .leading) { GeometryReader { g in color.frame(width: g.size.width * min(max(value, 0), 1)) } }
+            .accessibilityHidden(true)
+    }
+}
+
+/// One mark for each, filled for the ones that count.
+struct Pips: View {
+    let filled: Int, total: Int
+    var color = Theme.text
+    var body: some View {
+        if total > 20 {
+            Bar(value: Double(filled) / Double(total), color: color)
+        } else if total > 0 {
+            HStack(spacing: 3) {
+                ForEach(0..<total, id: \.self) { i in (i < filled ? color : Theme.line).frame(height: 3) }
+            }
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -61,14 +252,14 @@ struct AppIcons: View {
                 ForEach(apps, id: \.self) { Label($0).labelStyle(.iconOnly) }
                 ForEach(categories, id: \.self) { Label($0).labelStyle(.iconOnly) }
                 ForEach(sites, id: \.self) { Label($0).labelStyle(.iconOnly) }
-                if total > limit { Text("+\(total - limit)").font(.subheadline.bold()).foregroundStyle(.secondary) }
+                if total > limit { Text("+\(total - limit)").font(.subheadline.bold()).foregroundStyle(Theme.dim) }
             }
             .accessibilityElement(children: .combine)
         }
     }
 }
 
-/// Tappable preset times, plus "Custom".
+/// Preset times, plus "Custom".
 struct TimeChips<Custom: View>: View {
     let presets: [Int] // seconds
     @Binding var seconds: Int
@@ -83,8 +274,8 @@ struct TimeChips<Custom: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], spacing: 8) {
+        VStack(spacing: 14) {
+            Matrix(columns: 3) {
                 ForEach(presets, id: \.self) { value in
                     chip(shortTime(value), on: !customizing && seconds == value) {
                         seconds = value
@@ -95,16 +286,15 @@ struct TimeChips<Custom: View>: View {
             }
             if customizing { custom }
         }
-        .padding(.vertical, 4)
+        .sensoryFeedback(.selection, trigger: seconds)
     }
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(on ? Theme.onAction : Color.primary)
-                .background(on ? Theme.action : Theme.quiet,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .foregroundStyle(on ? Theme.ink : Theme.text)
+                .background(on ? Theme.text : Theme.ink)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

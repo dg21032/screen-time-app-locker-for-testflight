@@ -69,6 +69,8 @@ struct DemoView: View {
             switch screen {
             case "welcome": WelcomeView()
             case "wait": challenge(.timer(seconds: 600))
+            case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
+                                                           stages: [.learn(topic: "Space", count: 3)], practice: true))
             case "math": challenge(.math(level: .medium, count: 5))
             case "lesson": challenge(.learn(topic: "Space", count: 3))
             case "squats": challenge(.move(kind: .squats, count: 10))

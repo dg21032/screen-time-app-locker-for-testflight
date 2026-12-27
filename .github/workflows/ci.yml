@@ -1,8 +1,12 @@
 name: CI
-on: workflow_dispatch # by hand only: Mac runners use up paid minutes, so test on Linux first
+# By hand only: Mac runners use up paid minutes on a private repository.
+on:
+  workflow_dispatch:
+    inputs: { tests: { type: boolean, default: true, description: "Run the tests, not only the screenshots" } }
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
   rules:
+    if: inputs.tests
     runs-on: ubuntu-latest
     container: swift:6.1-noble
     timeout-minutes: 10
@@ -11,6 +15,7 @@ jobs:
       - run: swift test --package-path LockCore
   tap:
     name: tap-${{ matrix.part }}
+    if: inputs.tests
     runs-on: macos-26
     timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
@@ -57,16 +62,10 @@ jobs:
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
-          for screen in wait lesson learn category course topic notebook achievements; do
+          for screen in wait lesson reading learn category course topic notebook achievements; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 4
             xcrun simctl io "$id" screenshot "shots/$screen.png"
-          done
-          xcrun simctl ui "$id" appearance dark
-          for screen in home editor learn achievements; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
-            sleep 5
-            xcrun simctl io "$id" screenshot "shots/$screen-dark.png"
           done
       - name: Save screenshots to their own branch
         run: |
