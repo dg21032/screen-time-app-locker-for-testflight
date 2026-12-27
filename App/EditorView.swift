@@ -164,13 +164,12 @@ struct EditorView: View {
                         ForEach(Kind.allCases, id: \.self) { option in
                             Button { kind = option } label: {
                                 HStack(spacing: 14) {
-                                    Rectangle().fill(kind == option ? Theme.text : Color.clear).frame(width: 12, height: 12)
-                                        .padding(4).overlay { Rectangle().strokeBorder(kind == option ? Theme.text : Theme.dim) }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(option.rawValue).fontWeight(.medium)
                                         Text(option.detail).font(.footnote).foregroundStyle(Theme.dim)
                                     }
                                     Spacer(minLength: 0)
+                                    if kind == option { Image(systemName: "checkmark").fontWeight(.semibold).accessibilityHidden(true) }
                                 }
                                 .padding(.vertical, 12)
                             }
@@ -231,7 +230,7 @@ struct EditorView: View {
                 let on = way == option
                 Button { way = option } label: {
                     VStack(spacing: 8) {
-                        Image(systemName: option.icon).font(.title3).frame(height: 24)
+                        Image(systemName: option.icon).font(.title3).frame(minHeight: 24)
                         Text(option.rawValue).font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 78)

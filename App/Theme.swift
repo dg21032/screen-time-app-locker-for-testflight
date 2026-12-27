@@ -100,6 +100,7 @@ struct Matrix<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: columns), spacing: 1) { content }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge) // cells can't grow sideways
             .padding(1).background(Theme.line)
             // The lines are see-through, so the page colour goes underneath.
             .background(Theme.ink).clipShape(Theme.shape)

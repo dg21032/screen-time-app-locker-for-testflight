@@ -76,7 +76,7 @@ struct DemoView: View {
             case "squats": challenge(.move(kind: .squats, count: 10))
             case "editor": EditorView(lock: nil)
             case "editor-end": EditorView(lock: nil).defaultScrollAnchor(.bottom)
-            case "edit": if let lock = model.state.locks.first { EditorView(lock: lock) }
+            case "edit": if let lock = Demo.state().locks.first { EditorView(lock: lock) }
             case "learn-end", "achievements-end": RootTabs().defaultScrollAnchor(.bottom)
             case "lock": NavigationStack { if let lock = model.state.locks.first { LockView(id: lock.id) } }
             default: RootTabs()

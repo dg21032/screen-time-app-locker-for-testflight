@@ -31,7 +31,7 @@ struct ChallengeView: View {
                 .buttonStyle(Press())
                 .accessibilityLabel(wait.practice ? "Stop practising" : "Never mind")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).fontWeight(.semibold).lineLimit(1)
+                    Text(title).fontWeight(.semibold).lineLimit(2).minimumScaleFactor(0.8)
                     if wait.stages.count > 1 {
                         Text("Step \(wait.index + 1) of \(wait.stages.count)").font(.footnote).foregroundStyle(Theme.dim)
                     }
@@ -52,6 +52,7 @@ struct ChallengeView: View {
                     }
                 }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .padding(.horizontal, 16).padding(.vertical, 10)
             Line()
 
@@ -341,7 +342,7 @@ private struct LearnStage: View {
             SwapOffer(reason: Tutors.problem ?? "Lessons aren't available right now.", swap: swap)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     ProgressDots(done: correct, total: count)
                     content
                 }
@@ -420,14 +421,11 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func answering(_ lesson: Lesson) -> some View {
-        HStack(spacing: 12) {
-            Text(reviewing == nil ? assignment.topic : "From memory: \(assignment.topic)").foregroundStyle(Theme.dim)
-            Spacer(minLength: 0)
-            // Up here so the keyboard never covers it.
-            Button { Task { await changeQuestion(lesson) } } label: {
-                Text("Change question").fontWeight(.semibold).fixedSize().padding(.horizontal, 12).frame(minHeight: 44).field()
-            }
-            .buttonStyle(Press()).accessibilityIdentifier("different")
+        let topic = Text(reviewing == nil ? assignment.topic : "From memory: \(assignment.topic)").foregroundStyle(Theme.dim)
+        // Up here so the keyboard never covers it.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { topic.lineLimit(1); Spacer(minLength: 0); changeButton(lesson) }
+            VStack(alignment: .leading, spacing: 10) { topic; changeButton(lesson) }
         }
         .font(.subheadline)
         Text(lesson.question).font(.title2.weight(.semibold)).tracking(-0.4)
@@ -435,16 +433,23 @@ private struct LearnStage: View {
         if let hint {
             Text(hint).foregroundStyle(Theme.signal).accessibilityIdentifier("hint")
         } else {
-            Text("Use your own words. Any correct answer counts, even if it wasn't in the lesson.").font(.footnote).opacity(0.8)
+            Text("Use your own words. Any correct answer counts.").font(.footnote).opacity(0.8)
         }
         TypedTextView(text: $answer)
-            .frame(height: 110).padding(8)
+            .frame(height: 88).padding(8)
             .field()
             // A rejection is about the old text. A tutor's hint is still useful while typing.
             .onChange(of: answer) { if !hintIsFromTutor { hint = nil } }
         let left = AnswerCheck.wordsLeft(answer)
         NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
             .disabled(left > 0).accessibilityIdentifier("submit")
+    }
+
+    private func changeButton(_ lesson: Lesson) -> some View {
+        Button { Task { await changeQuestion(lesson) } } label: {
+            Text("Change question").fontWeight(.semibold).fixedSize().padding(.horizontal, 12).frame(minHeight: 44).field()
+        }
+        .buttonStyle(Press()).accessibilityIdentifier("different")
     }
 
     /// Stays on the same topic, so there's nothing new to read.
