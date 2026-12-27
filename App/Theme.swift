@@ -122,6 +122,7 @@ struct BigButton: View {
     var prominent = true
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
+    private var solid: Bool { prominent && enabled }
 
     var body: some View {
         Button(action: action) {
@@ -130,16 +131,16 @@ struct BigButton: View {
                 Spacer(minLength: 0)
                 if let detail {
                     Text(detail).font(.subheadline).opacity(0.75).multilineTextAlignment(.trailing)
-                } else {
+                } else if enabled {
                     Image(systemName: icon).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(prominent ? Theme.ink : Theme.text)
-            .background(prominent ? Theme.text : Theme.fill, in: Theme.shape)
-            .overlay { if !prominent { Theme.shape.strokeBorder(Theme.line) } }
-            .opacity(enabled ? 1 : 0.4)
+            // Disabled ones often say what's missing, so they stay easy to read.
+            .foregroundStyle(!enabled ? Theme.dim : prominent ? Theme.ink : Theme.text)
+            .background(solid ? Theme.text : Theme.fill, in: Theme.shape)
+            .overlay { if !solid { Theme.shape.strokeBorder(Theme.line) } }
         }
         .buttonStyle(Press())
     }

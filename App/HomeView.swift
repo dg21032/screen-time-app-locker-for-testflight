@@ -135,7 +135,7 @@ struct TodayCard: View {
 
     private func stat(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(value)").font(.system(size: 44, weight: .medium)).tracking(-1.5).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            Text("\(value)").font(.system(size: 44, weight: .medium)).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.5)
             Text(label).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(12)

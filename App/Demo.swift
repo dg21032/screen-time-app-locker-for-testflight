@@ -75,6 +75,9 @@ struct DemoView: View {
             case "lesson": challenge(.learn(topic: "Space", count: 3))
             case "squats": challenge(.move(kind: .squats, count: 10))
             case "editor": EditorView(lock: nil)
+            case "editor-end": EditorView(lock: nil).defaultScrollAnchor(.bottom)
+            case "edit": if let lock = model.state.locks.first { EditorView(lock: lock) }
+            case "learn-end", "achievements-end": RootTabs().defaultScrollAnchor(.bottom)
             case "lock": NavigationStack { if let lock = model.state.locks.first { LockView(id: lock.id) } }
             default: RootTabs()
             }
@@ -82,8 +85,8 @@ struct DemoView: View {
         .onAppear {
             if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn() }
             model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
-                               "achievements": [.achievements]][screen] ?? []
-            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "train": .train, "progress": .progress][screen] ?? .locks
+                               "achievements": [.achievements], "achievements-end": [.achievements]][screen] ?? []
+            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "progress": .progress][screen] ?? .locks
         }
     }
 

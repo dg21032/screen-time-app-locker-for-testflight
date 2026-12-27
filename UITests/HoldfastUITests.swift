@@ -148,7 +148,6 @@ final class HoldfastUITests: XCTestCase {
         app.textViews["answer"].typeText("idk lol")
         XCTAssertFalse(app.buttons["submit"].isEnabled, "too short to check")
         XCTAssertEqual(app.buttons["submit"].label, "3 more words")
-        if !app.buttons["different"].isHittable { app.swipeUp() }
         app.buttons["different"].tap()
         XCTAssertTrue(app.staticTexts["Why does the sky turn red at sunset?"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["submit"].label, "5 more words", "starts with an empty box")

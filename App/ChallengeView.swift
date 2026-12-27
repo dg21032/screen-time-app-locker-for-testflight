@@ -267,7 +267,7 @@ private struct MathStage: View {
                 ProgressDots(done: drill.solved, total: drill.needed)
                 // Hidden while Siri or Control Center covers the app.
                 Text(phase == .active ? drill.problem.text : " ")
-                    .font(.system(size: drill.problem.text.count > 40 ? 24 : 40, weight: .medium)).tracking(-0.6).monospacedDigit()
+                    .font(.system(size: drill.problem.text.count > 40 ? 24 : 40, weight: .medium)).tracking(-0.6)
                     .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
                     .accessibilityIdentifier("problem")
                 TextField("", text: $typed, prompt: Text("Answer").foregroundStyle(Theme.dim))
@@ -420,9 +420,16 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func answering(_ lesson: Lesson) -> some View {
-        if reviewing != nil {
-            Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline).foregroundStyle(Theme.signal)
+        HStack(spacing: 12) {
+            Text(reviewing == nil ? assignment.topic : "From memory: \(assignment.topic)").foregroundStyle(Theme.dim)
+            Spacer(minLength: 0)
+            // Up here so the keyboard never covers it.
+            Button { Task { await changeQuestion(lesson) } } label: {
+                Text("Change question").fontWeight(.semibold).fixedSize().padding(.horizontal, 12).frame(minHeight: 44).field()
+            }
+            .buttonStyle(Press()).accessibilityIdentifier("different")
         }
+        .font(.subheadline)
         Text(lesson.question).font(.title2.weight(.semibold)).tracking(-0.4)
         // One slot above the box, so a message never moves the button under the keyboard.
         if let hint {
@@ -438,8 +445,6 @@ private struct LearnStage: View {
         let left = AnswerCheck.wordsLeft(answer)
         NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
             .disabled(left > 0).accessibilityIdentifier("submit")
-        Button("Ask me a different question") { Task { await changeQuestion(lesson) } }
-            .foregroundStyle(Theme.text).fontWeight(.medium).frame(minHeight: 44).accessibilityIdentifier("different")
     }
 
     /// Stays on the same topic, so there's nothing new to read.
