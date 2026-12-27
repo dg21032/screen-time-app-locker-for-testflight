@@ -4,13 +4,14 @@ import SwiftUI
 @main
 struct HoldfastApp: App {
     @StateObject private var model = Model.shared
+    @StateObject private var settings = AppSettings.shared
     @Environment(\.scenePhase) private var phase
 
     init() {
-        Theme.apply()
         #if DEBUG
         Demo.prepare()
         #endif
+        Theme.apply()
     }
 
     var body: some Scene {
@@ -22,15 +23,21 @@ struct HoldfastApp: App {
                 root
                 #endif
             }
+            .id(settings.shown)
             .environmentObject(model)
             .foregroundStyle(Theme.text)
             .tint(Theme.text)
+            .preferredColorScheme(settings.shown.palette.isDark ? .dark : .light)
+            // Outside the id, so picking a look recolours this sheet without closing it.
+            .sheet(isPresented: $model.showsSettings) {
+                SettingsView().id(settings.shown).environmentObject(model).foregroundStyle(Theme.text).tint(Theme.text)
+            }
             .alert(model.alertTitle, isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}
             } message: { Text(model.errorText ?? "") }
             .onChange(of: phase, initial: true) {
-                if phase == .active { model.becameActive() }
+                if phase == .active { model.becameActive(); settings.followTheDay(); settings.dressWindows() }
                 if phase == .background { model.leftApp() }
             }
             .onReceive(AuthorizationCenter.shared.$authorizationStatus) { status in

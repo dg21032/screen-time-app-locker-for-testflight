@@ -144,7 +144,7 @@ struct EditorView: View {
                     TextField("", text: $name, prompt: Text("Name (optional)").foregroundStyle(Theme.dim))
                         .padding(.horizontal, 14).frame(minHeight: 54).field()
                     if tooMany {
-                        note("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.").foregroundStyle(.red)
+                        note("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.").foregroundStyle(Theme.danger)
                     }
                 }
                 Card("To open it") {
@@ -234,7 +234,7 @@ struct EditorView: View {
                         Text(option.rawValue).font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 78)
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(on ? Theme.onAccent : Theme.text)
                     .background(on ? Theme.accent : Theme.ink)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("way \(option.rawValue)")
@@ -328,7 +328,7 @@ private struct WeekdayPicker: View {
                 .fontWeight(.semibold)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(on ? Theme.accent : Theme.ink)
-                .foregroundStyle(Theme.text)
+                .foregroundStyle(on ? Theme.onAccent : Theme.text)
                 .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

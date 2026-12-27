@@ -3,17 +3,22 @@ import LockCore
 import ManagedSettings
 import SwiftUI
 
-/// Always dark, on deep pine green. `accent` is for what you press or picked, `mint` for progress, and
+/// Colours of the look on screen. `accent` is for what you press or picked, `mint` for progress, and
 /// `signal` marks only what's live or needs a look.
 enum Theme {
-    static let ink = Color(red: 0.016, green: 0.067, blue: 0.055)
-    static let accent = Color(red: 0.02, green: 0.46, blue: 0.33)
-    static let mint = Color(red: 0.36, green: 0.85, blue: 0.65)
-    static let text = Color(red: 0.95, green: 0.955, blue: 0.945)
-    static let dim = Color(red: 0.62, green: 0.74, blue: 0.69)
-    static let line = Color(red: 0.11, green: 0.27, blue: 0.22)
-    static let fill = Color(red: 0.035, green: 0.125, blue: 0.102)
-    static let signal = Color(red: 1, green: 0.74, blue: 0.28)
+    static var palette = Looks.now().palette
+    static var ink: Color { color(palette.ink) }
+    static var fill: Color { color(palette.fill) }
+    static var line: Color { color(palette.line) }
+    static var text: Color { color(palette.text) }
+    static var dim: Color { color(palette.dim) }
+    static var accent: Color { color(palette.accent) }
+    static var onAccent: Color { color(palette.onAccent) }
+    static var mint: Color { color(palette.mint) }
+    static var signal: Color { color(palette.signal) }
+    static var danger: Color { color(palette.danger) }
+    private static func color(_ hex: UInt32) -> Color { Color(uiColor: UIColor(hex: hex)) }
+
     static let shape = RoundedRectangle(cornerRadius: 3)
 
     /// Flat system bars that match the pages.
@@ -141,7 +146,7 @@ struct BigButton: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
             // Disabled ones often say what's missing, so they stay easy to read.
-            .foregroundStyle(enabled ? Theme.text : Theme.dim)
+            .foregroundStyle(solid ? Theme.onAccent : enabled ? Theme.text : Theme.dim)
             .background(solid ? Theme.accent : Theme.fill, in: Theme.shape)
             .overlay { if !solid { Theme.shape.strokeBorder(Theme.line) } }
         }
@@ -162,6 +167,7 @@ struct Segments<Option: Hashable>: View {
                 Button { selection = option } label: {
                     Text(title(option)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.text)
                         .background(on ? Theme.accent : Color.clear)
                 }
                 .buttonStyle(Press())
@@ -311,7 +317,7 @@ struct TimeChips<Custom: View>: View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .foregroundStyle(Theme.text)
+                .foregroundStyle(on ? Theme.onAccent : Theme.text)
                 .background(on ? Theme.accent : Theme.ink)
         }
         .buttonStyle(.plain)

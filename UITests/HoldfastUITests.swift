@@ -208,6 +208,37 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
     }
+    func testSettingsChangeTheLookAndProfile() {
+        launch()
+        app.buttons["Settings"].tap()
+        let name = app.textFields["profile name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dark"].isSelected, "nobody's look changes by itself")
+        name.tap(); name.typeText("Sam\n")
+        for look in ["Light", "Afternoon", "Automatic", "Afternoon"] {
+            app.buttons[look].tap()
+            XCTAssertTrue(app.buttons[look].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons[look].isSelected, "still open after changing to \(look)")
+        }
+        app.buttons["Done"].tap()
+        XCTAssertTrue(card("Waiting").waitForExistence(timeout: 5))
+        // Both are still there after a restart.
+        app.terminate()
+        app.launchArguments += ["-keep"]
+        app.launch()
+        XCTAssertTrue(card("Waiting").waitForExistence(timeout: 20))
+        app.tabBars.buttons["Learn"].tap()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Afternoon"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Afternoon"].isSelected)
+        XCTAssertEqual(name.value as? String, "Sam")
+        // A challenge still works in the new look.
+        app.buttons["Done"].tap()
+        app.tabBars.buttons["Locks"].tap()
+        open("Waiting")
+        finishTimer()
+        expectOpened("Waiting")
+    }
     func testStudyingYourOwnNotes() {
         launch("-tutor", "-notes"); open("Lesson")
         app.buttons["pick lesson"].tap()

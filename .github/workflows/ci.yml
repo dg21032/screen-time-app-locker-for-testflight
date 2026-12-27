@@ -30,7 +30,7 @@ jobs:
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
           one=(testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
+          two=(testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;
             2) flag=-only-testing; list=("${two[@]}") ;;
@@ -59,7 +59,7 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats; do
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
@@ -69,8 +69,15 @@ jobs:
             sleep 7
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
+          for look in light afternoon; do
+            for screen in home wait lesson progress friends learn editor settings achievements-end; do
+              xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor -look "$look"
+              sleep 6
+              xcrun simctl io "$id" screenshot "shots/$screen-$look.png"
+            done
+          done
           xcrun simctl ui "$id" content_size accessibility-large
-          for screen in welcome home editor math lesson progress; do
+          for screen in welcome home editor math lesson progress settings; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen-large.png"

@@ -151,6 +151,7 @@ struct FriendsTab: View {
             }
             .refreshable { await social.load() }
             .navigationTitle("Friends")
+            .settingsButton()
         }
         .task(id: social.phase) { await social.load() }
         .confirmationDialog("Stop sharing?", isPresented: $stopping, titleVisibility: .visible) {
@@ -177,7 +178,7 @@ struct FriendsTab: View {
     @ViewBuilder private var connected: some View {
         let now = Date(), mine = FriendStats(state: model.state, learn: model.learn, now: now, calendar: .current)
         if let problem = social.problem { Card { Text(problem).font(.subheadline).foregroundStyle(Theme.signal) } }
-        FriendCard(name: "You", points: model.learn.points, stats: mine, now: now)
+        FriendCard(name: AppSettings.shared.profile.shownName, icon: AppSettings.shared.profile.icon, points: model.learn.points, stats: mine, now: now)
         ForEach(social.friends) { FriendCard(name: $0.name, points: $0.points, stats: $0.stats, now: now) }
         Card {
             if social.loaded, social.friends.isEmpty {
@@ -194,14 +195,19 @@ struct FriendsTab: View {
 }
 
 private struct FriendCard: View {
-    let name: String, points: Int, stats: FriendStats, now: Date
+    let name: String
+    /// Only for you: friends get their first letter.
+    var icon: String?
+    let points: Int, stats: FriendStats, now: Date
 
     var body: some View {
         let age = stats.age(now: now, calendar: .current)
         Card {
             HStack(spacing: 12) {
-                Text(name.prefix(1).uppercased()).font(.headline).frame(width: 36, height: 36)
-                    .background(name == "You" ? Theme.accent : Theme.fill, in: Theme.shape).accessibilityHidden(true)
+                if let icon { Avatar(icon: icon) } else {
+                    Text(name.prefix(1).uppercased()).font(.headline).frame(width: 36, height: 36)
+                        .background(Theme.fill, in: Theme.shape).accessibilityHidden(true)
+                }
                 Text(name).font(.title2.weight(.semibold)).tracking(-0.4).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(age == 0 ? "Today" : age == 1 ? "Yesterday" : "\(age) days ago").font(.subheadline).foregroundStyle(Theme.dim)

@@ -19,6 +19,7 @@ struct HomeView: View {
             }
             .background(Theme.ink)
             .navigationTitle("Holdfast")
+            .settingsButton()
             .navigationDestination(for: UUID.self) { LockView(id: $0) }
             .sheet(isPresented: $adding) { EditorView(lock: nil) }
         }

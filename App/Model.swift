@@ -32,6 +32,7 @@ final class Model: ObservableObject {
     @Published var learn = LearnState()
     @Published var learnPath: [LearnRoute] = []
     @Published var notes = NotesLibrary()
+    @Published var showsSettings = false
 
     func attempt(_ action: () throws -> Void) {
         do { try action() } catch { alert("Something went wrong", error.localizedDescription) }
@@ -83,6 +84,7 @@ final class Model: ObservableObject {
             wait = ActiveWait(lockIDs: ids, name: locks.map(\.name).formatted(), purpose: purpose, link: link,
                               startedAt: request.startedAt, maxMinutes: locks.map(\.maxSessionMinutes).min() ?? 1,
                               stages: request.stages ?? [])
+            showsSettings = false
             UIApplication.shared.isIdleTimerDisabled = true
         }
     }

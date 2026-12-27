@@ -14,6 +14,12 @@ enum Demo {
     static let isLive = screen == "app"
 
     static func prepare() {
+        guard screen != nil else { return }
+        let args = ProcessInfo.processInfo.arguments
+        if !args.contains("-keep") {
+            Looks.chosen = args.firstIndex(of: "-look").flatMap { $0 + 1 < args.count ? Look(rawValue: args[$0 + 1]) : nil } ?? .dark
+            UserDefaults.standard.removeObject(forKey: "profile")
+        }
         guard isLive else { return }
         try? FileManager.default.contentsOfDirectory(at: Engine.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }.forEach(FileManager.default.removeItem)
@@ -81,6 +87,8 @@ struct DemoView: View {
             case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
                                                            stages: [.learn(topic: "Space", count: 3)], practice: true))
             case "notes-read": NotesReaderCheck()
+            case "settings": SettingsView()
+            case "settings-end": SettingsView().defaultScrollAnchor(.bottom)
             case "math": challenge(.math(level: .medium, count: 5))
             case "lesson": challenge(.learn(topic: "Space", count: 3))
             case "squats": challenge(.move(kind: .squats, count: 10))

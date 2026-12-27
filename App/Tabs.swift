@@ -20,7 +20,7 @@ private struct TabPage<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     var body: some View {
-        NavigationStack { PageBody { content }.navigationTitle(title) }
+        NavigationStack { PageBody { content }.navigationTitle(title).settingsButton() }
     }
 }
 

@@ -15,6 +15,7 @@ struct LearnTab: View {
         NavigationStack(path: $model.learnPath) {
             PageBody { if search.isEmpty { home } else { results } }
             .navigationTitle("Learn")
+            .settingsButton()
             .searchable(text: $search, prompt: "Search or type any topic")
             .navigationDestination(for: LearnRoute.self) { route in
                 switch route {
@@ -265,7 +266,7 @@ private struct TopicPage: View {
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(Press())
-                    Button("Delete these notes", role: .destructive) { deleting = true }.foregroundStyle(.red).frame(minHeight: 44)
+                    Button("Delete these notes", role: .destructive) { deleting = true }.foregroundStyle(Theme.danger).frame(minHeight: 44)
                 }
                 .confirmationDialog("Delete \(topic)?", isPresented: $deleting, titleVisibility: .visible) {
                     Button("Delete notes", role: .destructive) { model.changeNotes { $0.delete(own.id) }; dismiss() }
@@ -359,7 +360,7 @@ private struct EntryPage: View {
                         let ready = e.dueAt <= Date()
                         Text(ready ? "Ready to review now" : "Next review \(e.dueAt.formatted(.relative(presentation: .named)))").font(.subheadline).foregroundStyle(Theme.dim)
                     }
-                    Button("Remove from notebook", role: .destructive) { confirming = true }.foregroundStyle(.red).frame(minHeight: 44)
+                    Button("Remove from notebook", role: .destructive) { confirming = true }.foregroundStyle(Theme.danger).frame(minHeight: 44)
                 }
             }
             .toolbar {
@@ -407,7 +408,7 @@ private struct AchievementsPage: View {
                     let date = learn.earned[a]
                     HStack(spacing: 14) {
                         Image(systemName: a.icon).font(.title3).frame(width: 46, height: 46)
-                            .foregroundStyle(date != nil ? Theme.text : Theme.dim)
+                            .foregroundStyle(date != nil ? Theme.onAccent : Theme.dim)
                             .background(date != nil ? Theme.accent : Color.clear, in: Theme.shape)
                             .overlay { if date == nil { Theme.shape.strokeBorder(Theme.line) } }
                         VStack(alignment: .leading, spacing: 3) {

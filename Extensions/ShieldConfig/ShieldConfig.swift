@@ -39,15 +39,16 @@ final class ShieldConfigExtension: ShieldConfigurationDataSource {
                 subtitle = "To open it, \(Challenge.merged(locks.map(\.challenge)).map(\.phrase).joined(separator: ", then "))."
             }
         }
-        let text = UIColor(red: 0.95, green: 0.955, blue: 0.945, alpha: 1), ink = UIColor(red: 0.016, green: 0.067, blue: 0.055, alpha: 1)
+        let look = Looks.now().palette
+        let text = UIColor(hex: look.text), ink = UIColor(hex: look.ink)
         return ShieldConfiguration(
-            backgroundBlurStyle: .systemThickMaterialDark,
+            backgroundBlurStyle: look.isDark ? .systemThickMaterialDark : .systemThickMaterialLight,
             backgroundColor: ink.withAlphaComponent(0.94),
             icon: UIImage(systemName: "lock.fill")?.withTintColor(text, renderingMode: .alwaysOriginal),
             title: .init(text: "\(name) is locked", color: text),
             subtitle: .init(text: subtitle, color: text.withAlphaComponent(0.8)),
-            primaryButtonLabel: .init(text: "Not now", color: text),
-            primaryButtonBackgroundColor: UIColor(red: 0.02, green: 0.46, blue: 0.33, alpha: 1),
+            primaryButtonLabel: .init(text: "Not now", color: UIColor(hex: look.onAccent)),
+            primaryButtonBackgroundColor: UIColor(hex: look.accent),
             secondaryButtonLabel: .init(text: action, color: text))
     }
 }

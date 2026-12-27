@@ -56,7 +56,7 @@ struct LockView: View {
             if let until = model.state.runtime[id]?.editableUntil, until > now {
                 Text("You can change this lock for \(countdown(to: until, now: now))").fontWeight(.medium).monospacedDigit().foregroundStyle(Theme.signal)
                 BigButton(title: "Edit", icon: "slider.horizontal.3") { editing = true }
-                Button("Delete lock", role: .destructive) { confirmDelete = true }.foregroundStyle(.red).frame(minHeight: 44)
+                Button("Delete lock", role: .destructive) { confirmDelete = true }.foregroundStyle(Theme.danger).frame(minHeight: 44)
             } else {
                 Text("Change or delete it").fontWeight(.medium)
                 Text("Wait \(AppState.editWaitSeconds) seconds first, then you can save one change.")
