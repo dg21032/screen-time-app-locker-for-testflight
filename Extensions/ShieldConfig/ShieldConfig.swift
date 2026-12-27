@@ -30,13 +30,13 @@ final class ShieldConfigExtension: ShieldConfigurationDataSource {
         let locks = state?.shielding(targets, now: now) ?? []
 
         var subtitle = "Open Holdfast to unlock it."
-        var action = "Start the timer"
+        var action = "Start"
         if let state, let lock = locks.first {
             if locks.contains(where: { state.opensLeft($0, now: now, calendar: Engine.calendar) == 0 }) {
                 subtitle = "No opens left today for \(lock.name)."
                 action = "View in Holdfast"
             } else {
-                subtitle = "To open it, watch a timer for \(waitText(locks.map(\.waitSeconds).max()!))."
+                subtitle = "To open it, \(Challenge.merged(locks.map(\.challenge)).map(\.phrase).joined(separator: ", then "))."
             }
         }
         let paper = UIColor(red: 0.95, green: 0.95, blue: 0.90, alpha: 1)

@@ -6,11 +6,15 @@ struct HoldfastApp: App {
     @StateObject private var model = Model.shared
     @Environment(\.scenePhase) private var phase
 
+    #if DEBUG
+    init() { Demo.prepare() }
+    #endif
+
     var body: some Scene {
         WindowGroup {
             Group {
                 #if DEBUG
-                if let screen = Demo.screen { DemoView(screen: screen) } else { root }
+                if let screen = Demo.screen, !Demo.isLive { DemoView(screen: screen) } else { root }
                 #else
                 root
                 #endif
@@ -39,9 +43,9 @@ struct HoldfastApp: App {
         if !model.authorized {
             WelcomeView()
         } else if let wait = model.wait {
-            WaitView(wait: wait).id(wait.id)
+            ChallengeView(wait: wait).id(wait.id)
         } else {
-            HomeView()
+            RootTabs()
         }
     }
 }

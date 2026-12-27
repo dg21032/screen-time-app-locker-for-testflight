@@ -16,6 +16,8 @@ public struct AppState: Codable, Sendable {
     public private(set) var locks: [Lock] = []
     public private(set) var runtime: [UUID: Runtime] = [:]
     public private(set) var events: [LogEvent] = []
+    /// Newest first. Optional so state saved by earlier builds still loads.
+    private var learnedLog: [Learned]?
     public var dailyGoal = 5
     public var startedAt: Date
     /// Set by the shield when someone asks to open what it's covering.
@@ -140,6 +142,7 @@ public struct AppState: Codable, Sendable {
     }
 
     private func validate(_ all: [Lock], changed: Lock) throws {
+        guard changed.challenge.isValid else { throw LockError.badChallenge }
         if case .schedule(let w) = changed.rule {
             guard w.lengthMinutes >= 15 else { throw LockError.windowTooShort }
             guard !w.weekdays.isEmpty else { throw LockError.emptyWindow }
@@ -155,23 +158,49 @@ public struct AppState: Codable, Sendable {
         })
     }
 
-    /// Starts one shared wait for every lock covering an app: the longest of theirs.
-    public mutating func startWaits(_ ids: [UUID], purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest? {
-        for id in ids { try startWait(id, purpose: purpose, now: now, calendar: calendar) }
-        guard let longest = ids.compactMap({ runtime[$0]?.request }).max(by: { $0.readyAt < $1.readyAt }) else { return nil }
-        for id in ids { runtime[id]?.request = longest }
-        return longest
-    }
-
-    /// Starts the wait, or returns the one already running for the same purpose.
     @discardableResult
     public mutating func startWait(_ id: UUID, purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest {
-        let lock = try lock(id)
-        if let existing = request(id, now: now), existing.purpose == purpose { return existing }
-        if purpose == .open, opensLeft(lock, now: now, calendar: calendar) == 0 { throw LockError.noOpensLeft }
-        let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: now + TimeInterval(lock.waitSeconds))
-        runtime[id, default: Runtime()].request = r
+        try startWaits([id], purpose: purpose, now: now, calendar: calendar)
+    }
+
+    /// Starts one shared request for every lock covering an app. If the same request is
+    /// already running it's returned unchanged, so tapping again never restarts or shortens it.
+    @discardableResult
+    public mutating func startWaits(_ ids: [UUID], purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest {
+        let covering = try ids.map(lock)
+        guard !covering.isEmpty else { throw LockError.notFound }
+        let running = ids.map { request($0, now: now) }
+        if let first = running[0], first.purpose == purpose, running.allSatisfy({ $0 == first }) { return first }
+        if purpose == .open, covering.contains(where: { opensLeft($0, now: now, calendar: calendar) == 0 }) {
+            throw LockError.noOpensLeft
+        }
+        let stages = Challenge.merged(covering.map(\.challenge))
+        var ready = Date.distantFuture
+        if stages.count == 1, case .timer(let seconds) = stages[0] { ready = now + TimeInterval(seconds) }
+        let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: ready, stages: stages, stageStartedAt: now)
+        for id in ids { runtime[id, default: Runtime()].request = r }
         return r
+    }
+
+    /// Marks the current challenge done. Returns true when none are left.
+    public mutating func completeStage(_ ids: [UUID], now: Date) throws -> Bool {
+        guard let first = ids.first, var r = request(first, now: now),
+              ids.allSatisfy({ runtime[$0]?.request == r }), let stage = r.stages?.first else { throw LockError.notReady }
+        if case .timer(let seconds) = stage, now < (r.stageStartedAt ?? r.startedAt) + TimeInterval(seconds) {
+            throw LockError.notReady
+        }
+        r.stages?.removeFirst()
+        r.stageStartedAt = now
+        let done = r.stages?.isEmpty ?? true
+        if done { r.readyAt = min(r.readyAt, now) }
+        for id in ids { runtime[id]?.request = r }
+        return done
+    }
+
+    public var learned: [Learned] { learnedLog ?? [] }
+
+    public mutating func addLearned(_ item: Learned) {
+        learnedLog = Array(([item] + learned).prefix(200))
     }
 
     /// Walking away from an open counts as a win; backing out of an edit doesn't.

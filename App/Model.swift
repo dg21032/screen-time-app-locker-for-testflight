@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// A wait on screen. It exists only while someone is watching it.
+/// A challenge on screen. It exists only while someone is watching it.
 struct ActiveWait: Identifiable {
     let id = UUID()
     let lockIDs: [UUID]
@@ -12,8 +12,10 @@ struct ActiveWait: Identifiable {
     let purpose: Purpose
     let link: String?
     let startedAt: Date
-    let readyAt: Date
     let maxMinutes: Int
+    let stages: [Challenge]
+    var index = 0
+    var practice = false
 }
 
 @MainActor
@@ -21,11 +23,12 @@ final class Model: ObservableObject {
     static let shared = Model()
 
     @Published var state = AppState()
-    @Published var authorized = AuthorizationCenter.shared.authorizationStatus == .approved
+    @Published var authorized = AuthorizationCenter.shared.authorizationStatus == .approved || Engine.isDemo
     @Published var wait: ActiveWait?
     @Published var errorText: String?
     @Published private(set) var alertTitle = ""
     @Published var path: [UUID] = []
+    @Published var tab = AppTab.locks
 
     func attempt(_ action: () throws -> Void) {
         do { try action() } catch { alert("Something went wrong", error.localizedDescription) }
@@ -44,7 +47,7 @@ final class Model: ObservableObject {
     /// Also repairs anything a missed background callback left behind.
     func becameActive() {
         #if DEBUG
-        if Demo.screen != nil { return }
+        if Demo.screen != nil, !Demo.isLive { return }
         #endif
         reload()
         guard authorized else { return }
@@ -68,12 +71,25 @@ final class Model: ObservableObject {
     func begin(_ ids: [UUID], purpose: Purpose, link: String? = nil) {
         guard wait == nil else { return }
         attempt {
-            guard let request = try Engine.startWait(ids, purpose: purpose) else { return }
+            let request = try Engine.startWait(ids, purpose: purpose)
             let locks = try Engine.file.read().locks.filter { ids.contains($0.id) }
             wait = ActiveWait(lockIDs: ids, name: locks.map(\.name).formatted(), purpose: purpose, link: link,
-                              startedAt: request.startedAt, readyAt: request.readyAt, maxMinutes: locks.map(\.maxSessionMinutes).min() ?? 1)
+                              startedAt: request.startedAt, maxMinutes: locks.map(\.maxSessionMinutes).min() ?? 1,
+                              stages: request.stages ?? [])
             UIApplication.shared.isIdleTimerDisabled = true
         }
+    }
+
+    /// The same challenge without a lock behind it.
+    func practice(_ challenge: Challenge) {
+        guard wait == nil, challenge.isValid else { return }
+        wait = ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
+                          stages: [challenge], practice: true)
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    func learned(_ item: Learned) {
+        attempt { try Engine.file.update { $0.addLearned(item) } }
     }
 
     private func endWait() {
@@ -89,17 +105,31 @@ final class Model: ObservableObject {
 
     /// Leaving, locking the phone or closing the app ends the wait.
     func leftApp() {
-        guard wait != nil else { return }
+        guard let wait else { return }
         cancelWait()
-        alert("Timer cancelled", "The timer only runs while you watch it. Start again if you still want in.")
+        if !wait.practice { alert("Challenge cancelled", "Leaving Holdfast cancels it. Start again if you still want in.") }
     }
 
-    /// Runs the moment the timer ends.
-    func finishWait(minutes: Int, intention: String) async {
-        guard let wait, Date() >= wait.readyAt else { return }
+    /// Runs the moment a challenge is done. The last one opens the lock.
+    func finishStage(of id: UUID, minutes: Int, intention: String) async {
+        guard var wait, wait.id == id else { return }
+        if wait.practice {
+            endWait()
+            alert("Well done", "You finished the challenge.")
+            return
+        }
+        var done: Bool?
+        attempt { done = try Engine.file.update { try $0.completeStage(wait.lockIDs, now: Date()) } }
+        guard let done else { return cancelWait() }
+        if !done {
+            wait.index += 1
+            self.wait = wait
+            return
+        }
         endWait()
         guard wait.purpose == .open else {
             attempt { try Engine.file.update { state in for id in wait.lockIDs { try state.beginEdit(id, now: Date()) } } }
+            tab = .locks
             path = Array(wait.lockIDs.prefix(1))
             return
         }

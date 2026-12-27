@@ -18,7 +18,7 @@ struct LockView: View {
                     VStack(spacing: 16) {
                         Card {
                             row("Locked", lock.enabled ? lock.rule.summary : "Turned off")
-                            row("Timer", waitText(lock.waitSeconds))
+                            row("To open", lock.challenge.short)
                             row("Opens for", "Up to \(waitText(lock.maxSessionMinutes * 60))")
                             if let left = model.state.opensLeft(lock, now: now, calendar: .current) {
                                 row("Opens left today", "\(left)")
@@ -65,7 +65,7 @@ struct LockView: View {
                 Button("Delete lock", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity, minHeight: 44)
             } else {
                 Text("Want to change or delete it?").font(.headline)
-                Text("You'll watch the same timer first, so you can't switch it off on impulse.")
+                Text("You'll do the same challenge first, so you can't switch it off on impulse.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 BigButton(title: "Change this lock", prominent: false) { model.begin([id], purpose: .edit) }
             }

@@ -53,7 +53,7 @@ final class LockCoreTests: XCTestCase {
         let slow = Lock(name: "B", selection: Data(), waitSeconds: 600)
         try s.add(slow, now: at(1))
         let r = try s.startWaits([l.id, slow.id], purpose: .open, now: at(12), calendar: cal)
-        XCTAssertEqual(r?.readyAt, at(12, 10))
+        XCTAssertEqual(r.readyAt, at(12, 10))
         XCTAssertThrowsError(try s.open(l.id, minutes: 5, intention: nil, now: at(12, 9), calendar: cal))
         XCTAssertNoThrow(try s.open(l.id, minutes: 5, intention: nil, now: at(12, 10), calendar: cal))
         XCTAssertNoThrow(try s.open(slow.id, minutes: 5, intention: nil, now: at(12, 10), calendar: cal))
@@ -90,7 +90,7 @@ final class LockCoreTests: XCTestCase {
     func testEditingNeedsItsOwnWait() throws {
         var (s, l) = try make()
         XCTAssertThrowsError(try s.delete(l.id, now: at(12)))
-        l.waitSeconds = 0
+        l.waitSeconds = 1
         XCTAssertThrowsError(try s.update(l, now: at(12)))
         try s.startWait(l.id, purpose: .open, now: at(12), calendar: cal)
         XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12, 2)))

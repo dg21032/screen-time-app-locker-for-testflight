@@ -47,10 +47,13 @@ public struct Lock: Codable, Identifiable, Hashable, Sendable {
     /// Opens allowed per day; nil means no cap.
     public var dailyOpens: Int?
     public var enabled: Bool
+    /// nil means a timer of `waitSeconds`, which is all the first builds had.
+    public var task: Challenge?
+    public var challenge: Challenge { task ?? .timer(seconds: waitSeconds) }
 
     public init(id: UUID = UUID(), name: String, selection: Data, rule: Rule = .always,
                 waitSeconds: Int = 60, maxSessionMinutes: Int = 15,
-                dailyOpens: Int? = nil, enabled: Bool = true) {
+                dailyOpens: Int? = nil, enabled: Bool = true, task: Challenge? = nil) {
         self.id = id
         self.name = name
         self.selection = selection
@@ -59,6 +62,7 @@ public struct Lock: Codable, Identifiable, Hashable, Sendable {
         self.maxSessionMinutes = maxSessionMinutes
         self.dailyOpens = dailyOpens
         self.enabled = enabled
+        self.task = task
     }
 }
 
@@ -67,7 +71,11 @@ public enum Purpose: String, Codable, Sendable { case open, edit }
 public struct WaitRequest: Codable, Hashable, Sendable {
     public var purpose: Purpose
     public var startedAt: Date
+    /// Far in the future until every stage is done, unless it's only a timer.
     public var readyAt: Date
+    /// Challenges still to do, in order.
+    public var stages: [Challenge]?
+    public var stageStartedAt: Date?
 }
 
 public struct Route: Codable, Hashable, Sendable {
@@ -111,7 +119,7 @@ public enum LockStatus: Equatable, Sendable {
 
 public enum LockError: Error, Equatable, LocalizedError {
     case notFound, notReady, noOpensLeft, notEditable, tooManyLocks, tooManyWindows
-    case tooManyUnlocked, windowTooShort, emptyWindow
+    case tooManyUnlocked, windowTooShort, emptyWindow, badChallenge
 
     public var errorDescription: String? {
         switch self {
@@ -124,6 +132,7 @@ public enum LockError: Error, Equatable, LocalizedError {
         case .tooManyUnlocked: "Too many locks are open at once. Relock one first."
         case .windowTooShort: "A schedule has to be at least 15 minutes long."
         case .emptyWindow: "Choose at least one day."
+        case .badChallenge: "Finish setting up the challenge first."
         }
     }
 }

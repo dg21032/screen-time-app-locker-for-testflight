@@ -7,9 +7,20 @@ struct EditorView: View {
         case always = "All the time", limit = "After a daily limit", schedule = "At set times"
         var detail: String {
             switch self {
-            case .always: "Every open needs the timer"
+            case .always: "Every open needs the challenge"
             case .limit: "Free to use until your time runs out"
             case .schedule: "For example, during work"
+            }
+        }
+    }
+    private enum Way: String, CaseIterable {
+        case timer = "Wait", math = "Math", learn = "Learn", move = "Move"
+        var icon: String {
+            switch self {
+            case .timer: "hourglass"
+            case .math: "function"
+            case .learn: "book.fill"
+            case .move: "figure.run"
             }
         }
     }
@@ -27,6 +38,13 @@ struct EditorView: View {
     @State private var end: Date
     @State private var weekdays: Set<Int>
     @State private var waitSeconds: Int
+    @State private var way: Way
+    @State private var level: MathLevel
+    @State private var problems: Int
+    @State private var topic: String
+    @State private var questions: Int
+    @State private var move: MoveKind
+    @State private var reps: Int
     @State private var maxSession: Int
     @State private var capOpens: Bool
     @State private var opens: Int
@@ -41,7 +59,22 @@ struct EditorView: View {
         case .schedule(let w): kind = .schedule; window = w
         default: break
         }
-        let wait = lock?.waitSeconds ?? 60
+        var way = Way.timer, wait = lock?.waitSeconds ?? 60, level = MathLevel.medium, problems = 5
+        var topic = "", questions = 3, move = MoveKind.squats, reps = 10
+        switch lock?.challenge {
+        case .timer(let s): wait = s
+        case .math(let l, let n): way = .math; level = l; problems = n
+        case .learn(let t, let n): way = .learn; topic = t; questions = n
+        case .move(let k, let n): way = .move; move = k; reps = n
+        case nil: break
+        }
+        _way = State(initialValue: way)
+        _level = State(initialValue: level)
+        _problems = State(initialValue: problems)
+        _topic = State(initialValue: topic)
+        _questions = State(initialValue: questions)
+        _move = State(initialValue: move)
+        _reps = State(initialValue: reps)
         _name = State(initialValue: lock?.name ?? "")
         _selection = State(initialValue: lock?.activitySelection ?? FamilyActivitySelection())
         _kind = State(initialValue: kind)
@@ -71,7 +104,16 @@ struct EditorView: View {
         selection.applicationTokens.count > Self.maxItems || selection.webDomainTokens.count > Self.maxItems
     }
     private var canSave: Bool {
-        itemCount > 0 && !tooMany && waitSeconds > 0
+        itemCount > 0 && !tooMany && challenge.isValid
+    }
+
+    private var challenge: Challenge {
+        switch way {
+        case .timer: .timer(seconds: waitSeconds)
+        case .math: .math(level: level, count: problems)
+        case .learn: .learn(topic: topic.trimmingCharacters(in: .whitespacesAndNewlines), count: questions)
+        case .move: .move(kind: move, count: reps)
+        }
     }
 
     var body: some View {
@@ -97,14 +139,9 @@ struct EditorView: View {
                     }
                 }
                 Section {
-                    TimeChips(presets: [30, 60, 300, 600, 900], seconds: $waitSeconds) {
-                        HStack(spacing: 0) {
-                            wheel(3600, 0..<25, "h"); wheel(60, 0..<60, "min"); wheel(1, 0..<60, "s")
-                        }.frame(height: 130)
-                    }
-                } header: { Text("Timer before it opens") } footer: {
-                    Text("You have to keep watching it. Leaving cancels the timer.")
-                }
+                    ways
+                    options
+                } header: { Text("To open it") } footer: { Text(wayNote) }
                 Section("Then it stays open for up to") {
                     TimeChips(presets: [300, 600, 900, 1800, 3600], seconds: $maxSession.asSeconds) {
                         Stepper("\(maxSession) minutes", value: $maxSession, in: 1...240)
@@ -142,7 +179,7 @@ struct EditorView: View {
                         if original != nil { Toggle("Lock is on", isOn: $enabled) }
                     }
                 } footer: {
-                    if original == nil { Text("You have 10 minutes after saving to fix mistakes. After that, changes take the same timer.") }
+                    if original == nil { Text("You have 10 minutes after saving to fix mistakes. After that, changes take the same challenge.") }
                 }
             }
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
@@ -156,6 +193,61 @@ struct EditorView: View {
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}
             } message: { Text(model.errorText ?? "") }
+        }
+    }
+
+    private var ways: some View {
+        HStack(spacing: 8) {
+            ForEach(Way.allCases, id: \.self) { option in
+                let on = way == option
+                Button { way = option } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: option.icon).font(.title3).frame(height: 24)
+                        Text(option.rawValue).font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .foregroundStyle(on ? Theme.onAction : Color.primary)
+                    .background(on ? Theme.action : Theme.quiet, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var options: some View {
+        switch way {
+        case .timer:
+            TimeChips(presets: [30, 60, 300, 600, 900], seconds: $waitSeconds) {
+                HStack(spacing: 0) {
+                    wheel(3600, 0..<25, "h"); wheel(60, 0..<60, "min"); wheel(1, 0..<60, "s")
+                }.frame(height: 130)
+            }
+        case .math:
+            Picker("Level", selection: $level) { ForEach(MathLevel.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+            Stepper("\(problems) correct answers", value: $problems, in: 1...50)
+        case .learn:
+            TextField("Topic, such as Space", text: $topic)
+            TopicIdeas(topic: $topic)
+            Stepper("\(questions) correct answers", value: $questions, in: 1...20)
+        case .move:
+            Picker("Exercise", selection: $move) {
+                Text("Steps").tag(MoveKind.steps); Text("Squats").tag(MoveKind.squats); Text("Push-ups").tag(MoveKind.pushups)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: move) { reps = move == .steps ? 100 : 10 }
+            if move == .steps { Stepper("\(reps) steps", value: $reps, in: 10...5000, step: 10) }
+            else { Stepper("\(reps) \(move == .squats ? "squats" : "push-ups")", value: $reps, in: 1...200) }
+        }
+    }
+
+    private var wayNote: String {
+        switch way {
+        case .timer: "You have to keep watching it. Leaving cancels the timer."
+        case .math: "A wrong answer costs a point and a pause, and brings a new problem."
+        case .learn: Tutors.problem.map { $0 + " Until then, this lock asks 10 hard math problems." }
+            ?? "An AI on your phone teaches you something, then checks what you understood."
+        case .move: move == .steps ? "Counted by your phone's motion sensor." : "Counted by the front camera. Video is never saved."
         }
     }
 
@@ -178,7 +270,7 @@ struct EditorView: View {
         let typed = name.trimmingCharacters(in: .whitespaces)
         let lock = Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
                         rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
-                        dailyOpens: capOpens ? opens : nil, enabled: enabled)
+                        dailyOpens: capOpens ? opens : nil, enabled: enabled, task: challenge)
         if model.save(lock, isNew: original == nil) { dismiss() }
     }
 }

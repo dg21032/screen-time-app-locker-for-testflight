@@ -8,8 +8,8 @@ struct WelcomeView: View {
             Spacer()
             Text("Make opening an app take a moment").font(.largeTitle.bold())
             step("lock.fill", "Pick the apps that pull you in")
-            step("hourglass", "To open one, watch a timer first")
-            step("arrow.uturn.left", "Leave the timer and the app stays locked")
+            step("brain.head.profile", "To open one, wait, solve, learn or move")
+            step("arrow.uturn.left", "Leave halfway and the app stays locked")
             Spacer()
             Button { Task { await model.authorize() } } label: {
                 Text("Get started").font(.headline).frame(maxWidth: .infinity, minHeight: 54)

@@ -55,6 +55,8 @@ targets:
         AppGroup: group.${BUNDLE_ID}
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        NSCameraUsageDescription: Holdfast counts your squats and push-ups with the camera. Video is never saved.
+        NSMotionUsageDescription: Holdfast counts your steps when you choose walking to open a lock.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
   Monitor:
     templates: [Extension]
@@ -98,7 +100,14 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldActionHandler
+  HoldfastUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Holdfast }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.uitests", GENERATE_INFOPLIST_FILE: YES } }
 schemes:
   Holdfast:
     build: { targets: { Holdfast: all } }
+    test: { targets: [HoldfastUITests] }
     archive: { config: Release }

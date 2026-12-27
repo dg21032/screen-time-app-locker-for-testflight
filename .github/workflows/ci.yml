@@ -4,7 +4,7 @@ on:
   pull_request:
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
-  build:
+  test:
     runs-on: macos-26
     timeout-minutes: 30
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
@@ -12,6 +12,23 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - run: swift test --package-path LockCore
+      - name: Is Apple's on-device model available here?
+        run: |
+          printf 'import FoundationModels\nprint("AI:", SystemLanguageModel.default.availability)\n' > "$RUNNER_TEMP/ai.swift"
+          swift "$RUNNER_TEMP/ai.swift" || true
+      - run: brew install xcodegen && xcodegen
+      - name: Tap through the app in a simulator
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
+            -destination "id=$id" CODE_SIGNING_ALLOWED=NO
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - run: brew install xcodegen && xcodegen
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
@@ -22,11 +39,14 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor wait; do
+          for screen in welcome empty home lock editor wait math learn train progress squats; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
+          xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo lesson -tutor
+          sleep 5
+          xcrun simctl io "$id" screenshot shots/lesson.png
           xcrun simctl ui "$id" appearance dark
           for screen in home editor; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"

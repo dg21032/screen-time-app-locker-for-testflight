@@ -10,10 +10,15 @@ enum Engine {
     static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroup") as! String
     static var calendar: Calendar { .current }
 
+    #if DEBUG
+    /// Tests run in a simulator, where Screen Time doesn't work.
+    static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
+    #else
+    static let isDemo = false
+    #endif
+
     static let directory: URL = {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-demo") { return FileManager.default.temporaryDirectory }
-        #endif
+        if isDemo { return FileManager.default.temporaryDirectory }
         guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
             fatalError("App Group \(appGroup) is missing from this target's entitlements")
         }
@@ -29,6 +34,7 @@ enum Engine {
     static func applyShields() throws { applyShields(try file.read()) }
 
     static func applyShields(_ state: AppState, now: Date = Date()) {
+        if isDemo { return }
         for lock in state.locks {
             let store = store(lock.id)
             guard state.shouldShield(lock, now: now, calendar: calendar), let s = lock.activitySelection else {
@@ -51,6 +57,7 @@ enum Engine {
 
     /// Registers daily limits and schedules with iOS. App only: call after locks change.
     static func syncMonitoring(_ state: AppState) throws {
+        if isDemo { return }
         let center = DeviceActivityCenter()
 
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
@@ -89,6 +96,7 @@ enum Engine {
     /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
     /// session ends. That way sessions can be any length, and its start relocks.
     private static func scheduleRelock(_ id: UUID, at date: Date) throws {
+        if isDemo { return }
         let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
         try DeviceActivityCenter().startMonitoring(relockName(id), during: DeviceActivitySchedule(
             intervalStart: calendar.dateComponents(parts, from: date),
@@ -98,7 +106,7 @@ enum Engine {
     // MARK: Actions
 
     /// Several locks can cover one app, so they wait and open together, or not at all.
-    static func startWait(_ ids: [UUID], purpose: Purpose) throws -> WaitRequest? {
+    static func startWait(_ ids: [UUID], purpose: Purpose) throws -> WaitRequest {
         try file.update { try $0.startWaits(ids, purpose: purpose, now: Date(), calendar: calendar) }
     }
 
@@ -134,8 +142,8 @@ enum Engine {
     /// Before iOS 26.5 a shield can't open the app, so the user taps this instead.
     static func notifyToStart(_ name: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Tap to start your wait"
-        content.body = "\(name) opens when the timer ends."
+        content.title = "Tap to start"
+        content.body = "\(name) opens when you finish the challenge."
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "start", content: content, trigger: nil))
     }
@@ -180,4 +188,33 @@ func waitText(_ seconds: Int) -> String {
 
 func shortTime(_ seconds: Int) -> String {
     Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+}
+
+extension MathLevel {
+    var label: String { rawValue.capitalized }
+}
+
+extension Challenge {
+    /// Completes "To open it, …".
+    var phrase: String {
+        switch self {
+        case .timer(let s): "watch a timer for \(waitText(s))"
+        case .math(_, let n): "solve \(n) math problem\(n == 1 ? "" : "s")"
+        case .learn(let topic, let n): "learn about \(topic) and answer \(n) question\(n == 1 ? "" : "s")"
+        case .move(.steps, let n): "walk \(n) steps"
+        case .move(.squats, let n): "do \(n) squat\(n == 1 ? "" : "s")"
+        case .move(.pushups, let n): "do \(n) push-up\(n == 1 ? "" : "s")"
+        }
+    }
+
+    var short: String {
+        switch self {
+        case .timer(let s): "\(waitText(s)) timer"
+        case .math(let level, let n): "\(n) \(level.rawValue) math problem\(n == 1 ? "" : "s")"
+        case .learn(let topic, let n): "\(n) question\(n == 1 ? "" : "s") on \(topic)"
+        case .move(.steps, let n): "\(n) steps"
+        case .move(.squats, let n): "\(n) squat\(n == 1 ? "" : "s")"
+        case .move(.pushups, let n): "\(n) push-up\(n == 1 ? "" : "s")"
+        }
+    }
 }

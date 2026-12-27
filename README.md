@@ -1,12 +1,18 @@
 # Holdfast
 
 An iPhone app (iOS 17.4+) that locks apps, categories and websites with Apple's
-Screen Time API. Opening a lock means waiting for a time you choose.
+Screen Time API. Opening a lock means finishing a challenge you choose: wait, math, learn or move.
 
 - As many as 48 locks, each always on, after a daily time limit, or on a schedule
-- Custom wait, session length and opens per day for each lock
-- Editing or deleting a lock takes the same wait as opening it
-- The timer only runs while you watch it: leaving the app or locking the phone cancels it
+- Wait: watch a timer
+- Math: typed answers; a mistake costs a point and a pause, and brings a new problem
+- Learn: Apple's on-device model teaches a topic, hides the lesson and grades your explanation
+  (iOS 26 and Apple Intelligence). Plain code rejects short, copied, repeated or filler answers first
+- Move: steps from the motion sensor, squats and push-ups from the front camera
+- If a challenge can't run, it becomes 10 hard math problems
+- Custom challenge, session length and opens per day for each lock
+- Editing or deleting a lock takes the same challenge as opening it
+- Leaving the app or locking the phone cancels any challenge
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
 - Breathing timer, optional intention, daily goal, streak, and "walked away" count
 
