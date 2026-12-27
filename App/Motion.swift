@@ -30,7 +30,10 @@ final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     @MainActor @Published private(set) var count = 0
     @MainActor @Published private(set) var seesBody = false
     @MainActor @Published private(set) var unavailable = false
+    /// Set once the camera runs. On iPhone Duo it's always the one above the screen in use, open or closed.
+    @MainActor @Published private(set) var device: AVCaptureDevice?
     let session = AVCaptureSession()
+    private var level: (AVCaptureDevice.RotationCoordinator, NSKeyValueObservation)?
     private let queue = DispatchQueue(label: "reps")
     private var counter: RepCounter // only touched on `queue`
 
@@ -40,9 +43,9 @@ final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
               await AVCaptureDevice.requestAccess(for: .video),
               let input = try? AVCaptureDeviceInput(device: camera) else { unavailable = true; return }
+        let output = AVCaptureVideoDataOutput()
         let ok: Bool = await withCheckedContinuation { done in
             queue.async { [self] in
-                let output = AVCaptureVideoDataOutput()
                 output.alwaysDiscardsLateVideoFrames = true
                 output.setSampleBufferDelegate(self, queue: queue)
                 session.beginConfiguration()
@@ -51,14 +54,20 @@ final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
                 if fits {
                     session.addInput(input)
                     session.addOutput(output)
-                    if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
                 }
                 session.commitConfiguration()
                 if fits { session.startRunning() }
                 done.resume(returning: fits)
             }
         }
-        if !ok { unavailable = true }
+        guard ok else { unavailable = true; return }
+        device = camera
+        // Reps are counted from upright bodies, so the picture stays level however the phone is propped.
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+        level = (coordinator, coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]) { [queue] c, _ in
+            let angle = c.videoRotationAngleForHorizonLevelCapture
+            queue.async { output.connection(with: .video)?.turn(to: angle) }
+        })
     }
 
     func stop() { queue.async { [session] in session.stopRunning() } }
@@ -96,17 +105,32 @@ final class RepCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     }
 }
 
+private extension AVCaptureConnection {
+    func turn(to angle: CGFloat) { if isVideoRotationAngleSupported(angle) { videoRotationAngle = angle } }
+}
+
 struct CameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    @ObservedObject var camera: RepCamera
+
     final class PreviewView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        private var level: (AVCaptureDevice.RotationCoordinator, NSKeyValueObservation)?
+
+        func follow(_ device: AVCaptureDevice) {
+            guard level == nil else { return }
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
+            level = (coordinator, coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] c, _ in
+                let angle = c.videoRotationAngleForHorizonLevelPreview
+                DispatchQueue.main.async { self?.preview.connection?.turn(to: angle) }
+            })
+        }
     }
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
-        let layer = view.layer as! AVCaptureVideoPreviewLayer
-        layer.session = session
-        layer.videoGravity = .resizeAspect // show exactly what is being counted
+        view.preview.session = camera.session
+        view.preview.videoGravity = .resizeAspect // show exactly what is being counted
         return view
     }
-    func updateUIView(_ view: PreviewView, context: Context) {}
+    func updateUIView(_ view: PreviewView, context: Context) { if let device = camera.device { view.follow(device) } }
 }

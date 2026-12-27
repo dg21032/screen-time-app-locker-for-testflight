@@ -16,21 +16,21 @@ jobs:
   tap:
     name: tap-${{ matrix.part }}
     if: inputs.tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - run: brew install xcodegen && xcodegen
       - name: Tap through the app in a simulator
         run: |
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
-          one=(testFocusShutsEverything testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
+          one=(testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
+          two=(testTheLockedAppsButtonGoesStraightToTheChallenge testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;
             2) flag=-only-testing; list=("${two[@]}") ;;
@@ -41,12 +41,12 @@ jobs:
           xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
             -destination "id=$id" "${tests[@]}" CODE_SIGNING_ALLOWED=NO
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - run: brew install xcodegen && xcodegen
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build

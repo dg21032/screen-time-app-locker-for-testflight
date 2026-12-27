@@ -7,13 +7,13 @@ permissions: { contents: write } # match saves encrypted signing files to `signi
 concurrency: testflight
 jobs:
   upload:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       BUNDLE_ID: com.dg21032.vault
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version # 27.1 and later fill the iPhone Duo's screens
       - run: brew install xcodegen
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }

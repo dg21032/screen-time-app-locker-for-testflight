@@ -57,6 +57,24 @@ enum Engine {
         ManagedSettingsStore().dateAndTime.requireAutomaticDateAndTime = state.locks.isEmpty ? nil : true
     }
 
+    /// Puts right anything a missed background callback left behind. Holds the file's lock throughout, so it can't
+    /// undo a lock that's being opened at the same moment.
+    static func repair() throws {
+        try file.update { state in
+            applyShields(state)
+            try syncMonitoring(state)
+        }
+    }
+
+    // MARK: Requests from a locked app
+
+    static let requested = appGroup + ".requested"
+
+    static func request(_ route: Route) {
+        _ = try? file.update { $0.route = route }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .init(requested as CFString), nil, nil, true)
+    }
+
     // MARK: Monitoring
 
     static let daily = DeviceActivityName("daily")

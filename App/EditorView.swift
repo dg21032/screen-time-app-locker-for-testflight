@@ -197,7 +197,7 @@ struct EditorView: View {
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
             .navigationBarTitleDisplayMode(.inline)
             .familyActivityPicker(isPresented: $picking, selection: $selection)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
             .alert("Can't save this lock", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}

@@ -54,24 +54,46 @@ final class Model: ObservableObject {
         #if DEBUG
         if Demo.screen != nil, !Demo.isLive { return }
         #endif
+        // First, because someone who tapped the button on a locked app is waiting for this.
+        takeRequest()
         reload()
         do { learn = try Engine.learning.read(); Reminders.refresh(learn) } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
         do { notes = try Engine.notes.read() } catch { alert("Your notes couldn't be read", error.localizedDescription) }
         Friends.shared.resume()
         guard authorized else { return }
         Engine.clearNotifications()
+        // iOS can take seconds over this, so it never holds up the screen.
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task {
+            let problem = await Task.detached { () -> String? in
+                do { try Engine.repair(); return nil } catch { return error.localizedDescription }
+            }.value
+            if let problem { alert("Something went wrong", problem) }
+            UIApplication.shared.endBackgroundTask(time)
+        }
+    }
+
+    /// Starts the challenge someone asked for on a locked app.
+    func takeRequest() {
+        guard authorized else { return }
         var route: Route?
         attempt {
-            // Coming back from Control Center keeps the wait; anything else already ended it.
-            let latest = try Engine.file.update { state in
+            try Engine.file.update { state in
+                // Coming back from Control Center keeps the wait; anything else already ended it.
                 if self.wait == nil { state.cancelAllWaits(now: Date()) }
                 route = state.takeRoute(now: Date())
-                return state
             }
-            Engine.applyShields(latest)
-            try Engine.syncMonitoring(latest)
         }
-        if let route { begin(route.lockIDs, purpose: .open, link: route.link) }
+        guard let route else { return }
+        if wait?.practice == true { endWait() }
+        begin(route.lockIDs, purpose: .open, link: route.link)
+    }
+
+    /// The button can be tapped while Holdfast is already open next to the locked app, and then nothing else says so.
+    private init() {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            Task { @MainActor in if UIApplication.shared.applicationState != .background { Model.shared.takeRequest() } }
+        }, Engine.requested as CFString, nil, .deliverImmediately)
     }
 
     // MARK: Waiting

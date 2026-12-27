@@ -113,7 +113,7 @@ struct SettingsView: View {
                 Card { SpecRow(title: "Holdfast", value: "Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")") }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.showsSettings = false }.fontWeight(.semibold) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { model.showsSettings = false }.fontWeight(.semibold) } }
         }
     }
 
@@ -173,7 +173,7 @@ extension View {
     func settingsButton() -> some View {
         toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { Model.shared.showsSettings = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Settings")
+                Button("Settings", systemImage: "gearshape") { Model.shared.showsSettings = true }
             }
         }
     }

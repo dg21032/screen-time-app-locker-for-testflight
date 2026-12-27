@@ -29,7 +29,7 @@ struct FocusView: View {
                 }
             }
             .navigationTitle("Focus").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
         }
     }
 }

@@ -60,8 +60,7 @@ struct PageBody<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, 16).padding(.bottom, 32)
+            Spread { content }.padding(.horizontal, 16).padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.ink)

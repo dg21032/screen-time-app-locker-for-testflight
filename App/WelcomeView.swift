@@ -3,12 +3,32 @@ import SwiftUI
 struct WelcomeView: View {
     @EnvironmentObject private var model: Model
 
+    @State private var room = Room()
+
     var body: some View {
+        GeometryReader { page in
+            ScrollView {
+                let layout = room.isWide ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 36)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 36))
+                layout {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Holdfast").font(.headline)
+                        Spacer(minLength: 24)
+                        Text("Make opening an app take effort.").font(.system(size: 46, weight: .semibold)).tracking(-1.6).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    steps.frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(minHeight: page.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .measures($room)
+        .background(Theme.ink)
+    }
+
+    private var steps: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Holdfast").font(.headline)
-            Spacer()
-            Text("Make opening an app take effort.").font(.system(size: 46, weight: .semibold)).tracking(-1.6)
-                .minimumScaleFactor(0.7).padding(.bottom, 36)
             step("Pick the apps that pull you in")
             step("To open one, wait, solve, learn or move")
             step("Leave halfway and the app stays locked")
@@ -17,9 +37,6 @@ struct WelcomeView: View {
             Text("iPhone will ask to let Holdfast use Screen Time. Your choices stay on this phone.")
                 .font(.footnote).foregroundStyle(Theme.dim).padding(.top, 14)
         }
-        .padding(.horizontal, 20).padding(.vertical, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Theme.ink)
     }
 
     private func step(_ text: String) -> some View {

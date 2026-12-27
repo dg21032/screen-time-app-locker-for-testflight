@@ -30,6 +30,10 @@ enum Demo {
                      Lock(name: "Lesson", selection: Data(), task: .learn(topic: "Space", count: 1)),
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
+        // What the button on a locked app does, once while opening and once while Holdfast is already open.
+        let request = { Engine.request(Route(lockIDs: [locks[1].id], link: nil, at: Date())) }
+        if args.contains("-tapped") { request() }
+        if args.contains("-tapped-later") { DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: request) }
         if ProcessInfo.processInfo.arguments.contains("-notes") { try? Engine.notes.update { $0 = notes() } }
     }
 

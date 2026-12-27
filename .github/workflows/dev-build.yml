@@ -8,13 +8,13 @@ concurrency: testflight # shares signing files with the TestFlight job
 jobs:
   build:
     if: github.event.repository.private # the finished app names its owner and iPhones
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       BUNDLE_ID: com.dg21032.vault
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - run: brew install xcodegen
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }

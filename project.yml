@@ -56,10 +56,9 @@ targets:
         AppGroup: group.${BUNDLE_ID}
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: { UIColorName: LaunchColor } # green for every look
-        UIDesignRequiresCompatibility: true # flat system bars, to match the app
         NSCameraUsageDescription: Holdfast counts your squats and push-ups with the camera. Video is never saved.
         NSMotionUsageDescription: Holdfast counts your steps when you choose walking to open a lock.
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
   Monitor:
     templates: [Extension]
     sources: [Extensions/Monitor]

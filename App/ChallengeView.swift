@@ -136,16 +136,23 @@ private struct TimerStage: View {
     let asksWhy: Bool
     let done: () -> Void
     private var readyAt: Date { startedAt + TimeInterval(seconds) }
+    @State private var room = Room()
 
     @State private var finished = false
     @State private var inhaling = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
+            Spread(spacing: 22, balances: false) {
                 TimelineView(.periodic(from: startedAt, by: 1)) { breath(now: $0.date) }
-                if finished { NextButton(title: "Continue", action: done) }
-                QuoteCard()
+                    .frame(maxWidth: .infinity)
+                    // Bent like a laptop, the circle gets the top half and the rest sits below the fold.
+                    .frame(minHeight: room.tableTop.map { max(0, $0 - 28) })
+                VStack(spacing: 22) {
+                    if finished { NextButton(title: "Continue", action: done) }
+                    QuoteCard()
+                }
+                .startsRightSide()
                 if asksWhy {
                     TextField("", text: $intention, prompt: Text("What for? (optional)").foregroundStyle(Theme.dim))
                         .padding(.horizontal, 14).frame(minHeight: 54).field()
@@ -155,6 +162,7 @@ private struct TimerStage: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 28)
         }
+        .measures($room)
         .scrollDismissesKeyboard(.interactively)
         .task {
             while Date() < readyAt {
@@ -258,7 +266,7 @@ private struct MathStage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            Spread(spacing: 20, balances: false) {
                 ProgressDots(done: drill.solved, total: drill.needed)
                 // Hidden while Siri or Control Center covers the app.
                 Text(phase == .active ? drill.problem.text : " ")
@@ -270,6 +278,7 @@ private struct MathStage: View {
                     .font(.title2.weight(.medium)).monospacedDigit()
                     .padding(.horizontal, 14).frame(minHeight: 58).field()
                     .accessibilityIdentifier("number")
+                    .startsRightSide()
                 NextButton(title: pause > 0 ? "Next try in \(pause)" : "Check") { check() }
                     .disabled(pause > 0 || Int(typed) == nil)
                     .accessibilityIdentifier("check")
@@ -341,7 +350,7 @@ private struct LearnStage: View {
             SwapOffer(reason: Tutors.problem ?? "Lessons aren't available right now.", swap: swap)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                Spread(spacing: 14, balances: false) {
                     ProgressDots(done: correct, total: count)
                     if step != .judging { topicBar }
                     content
@@ -353,7 +362,7 @@ private struct LearnStage: View {
             .sheet(isPresented: $choosing) {
                 NavigationStack {
                     ScopePicker(scope: Binding(get: { chosen ?? scope }, set: { chosen = $0; round += 1 }), heading: "Pick a lesson")
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { choosing = false } } }
                 }
             }
             // A screenshot of the lesson would make the question pointless.
@@ -437,6 +446,7 @@ private struct LearnStage: View {
             }
         }
         .padding(.horizontal, 14).frame(minHeight: 54).field()
+        .startsRightSide()
         NextButton(title: readingLeft > 0 ? "Read it first (\(readingLeft))" : "Hide the lesson and answer") { step = .question }
             .disabled(readingLeft > 0).accessibilityIdentifier("ready")
         Text("You'll get a question about this from memory.").font(.footnote).opacity(0.8)
@@ -456,6 +466,7 @@ private struct LearnStage: View {
             .field()
             // A rejection is about the old text. A tutor's hint is still useful while typing.
             .onChange(of: answer) { if !hintIsFromTutor { hint = nil } }
+            .startsRightSide()
         let left = AnswerCheck.wordsLeft(answer)
         NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
             .disabled(left > 0).accessibilityIdentifier("submit")
@@ -614,6 +625,7 @@ private struct RepsStage: View {
     let goal: Int
     let swap: () -> Void
     let done: () -> Void
+    @State private var room = Room()
 
     init(kind: MoveKind, goal: Int, swap: @escaping () -> Void, done: @escaping () -> Void) {
         (self.kind, self.goal, self.swap, self.done) = (kind, goal, swap, done)
@@ -625,8 +637,9 @@ private struct RepsStage: View {
             if camera.unavailable {
                 SwapOffer(reason: "Holdfast counts these with the front camera. Allow Camera for Holdfast in Settings.", swap: swap)
             } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    CameraPreview(session: camera.session)
+                let layout = room.isWide ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 36)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                layout {
+                    CameraPreview(camera: camera)
                         .overlay(alignment: .top) {
                             Text(camera.seesBody ? "I can see you" : "Step back until your whole body shows")
                                 .font(.subheadline.weight(.medium)).foregroundStyle(camera.seesBody ? Theme.signal : Theme.text)
@@ -634,14 +647,21 @@ private struct RepsStage: View {
                                 .background(Theme.ink.opacity(0.85), in: Theme.shape).padding(10)
                         }
                         .clipShape(Theme.shape).overlay { Theme.shape.strokeBorder(camera.seesBody ? Theme.signal : Theme.line) }
-                    BigCount(count: camera.count, goal: goal, unit: kind == .squats ? "squats" : "push-ups")
-                    Text(kind == .squats ? "Prop your phone up and face it. Go down until your thighs are level."
-                                         : "Prop your phone up so it sees you from the side. Bend your elbows all the way.")
-                        .font(.subheadline).foregroundStyle(Theme.dim)
-                    Button("I can't do this now. Do 10 hard math problems", action: swap).font(.subheadline).foregroundStyle(Theme.text).frame(minHeight: 44)
+                        .frame(width: room.isWide ? room.middle - 34 : nil) // 16 of margin and half the gap
+                        .frame(height: room.isWide ? nil : room.tableTop.map { max(0, $0 - 16) })
+                    VStack(alignment: .leading, spacing: 14) {
+                        BigCount(count: camera.count, goal: goal, unit: kind == .squats ? "squats" : "push-ups")
+                        Text(kind == .squats ? "Prop your phone up and face it. Go down until your thighs are level."
+                                             : "Prop your phone up so it sees you from the side. Bend your elbows all the way.")
+                            .font(.subheadline).foregroundStyle(Theme.dim)
+                        Button("I can't do this now. Do 10 hard math problems", action: swap).font(.subheadline).foregroundStyle(Theme.text).frame(minHeight: 44)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.horizontal, 16).padding(.top, 16)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .measures($room)
         .task { await camera.start() }
         .onDisappear { camera.stop() }
         .onChange(of: camera.count) { old, new in if old < goal, new >= goal { done() } }

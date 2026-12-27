@@ -208,6 +208,35 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
     }
+    func testTheLockedAppsButtonGoesStraightToTheChallenge() {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo", "app", "-tapped"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["problem"].waitForExistence(timeout: 20), app.debugDescription)
+        app.terminate()
+        launch("-tapped-later") // Holdfast is already on screen, as in Split View
+        XCTAssertTrue(app.staticTexts["problem"].waitForExistence(timeout: 15), app.debugDescription)
+    }
+    /// Turning the phone changes the page from one column to two, like opening an iPhone Duo.
+    func testChangingShapeKeepsWhatYouWereDoing() {
+        launch(); open("Numbers")
+        let field = app.textFields["number"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("7")
+        let problem = app.staticTexts["problem"].label
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        XCTAssertEqual(app.staticTexts["problem"].label, problem)
+        XCTAssertEqual(field.value as? String, "7")
+        XCTAssertGreaterThan(field.frame.minX, app.staticTexts["problem"].frame.minX + 100, "side by side")
+        for look in ["math"] { let a = XCTAttachment(screenshot: app.screenshot()); a.name = look; a.lifetime = .keepAlways; add(a) }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        XCTAssertEqual(field.value as? String, "7")
+        app.buttons["Never mind"].tap()
+        expectNothingOpen()
+    }
     func testFocusShutsEverything() {
         launch()
         tapLabel("Start a focus session")

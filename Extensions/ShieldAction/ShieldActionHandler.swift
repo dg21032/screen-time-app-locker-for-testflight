@@ -20,8 +20,7 @@ final class ShieldActionHandler: ShieldActionDelegate {
         let locks = (try? Engine.file.read())?.shielding([target]) ?? []
         guard action == .secondaryButtonPressed else { return .close }
         // The wait only runs while it's being watched, so the app starts it, not the shield.
-        let route = Route(lockIDs: locks.map(\.id), link: SeenApps.link(for: target), at: Date())
-        try? Engine.file.update { $0.route = route }
+        Engine.request(Route(lockIDs: locks.map(\.id), link: SeenApps.link(for: target), at: Date()))
         if #available(iOS 26.5, *) { return .openParentalControlsApp }
         Engine.notifyToStart(locks.first?.name ?? "This")
         return .defer

@@ -36,7 +36,9 @@ struct HoldfastApp: App {
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
                 Button("OK") {}
             } message: { Text(model.errorText ?? "") }
-            .onChange(of: phase, initial: true) {
+            .onChange(of: phase, initial: true) { old, _ in
+                // While the app is still sliding in, so the challenge is what appears.
+                if phase == .inactive, old != .active { model.takeRequest() }
                 if phase == .active { model.becameActive(); settings.followTheDay(); settings.dressWindows() }
                 if phase == .background { model.leftApp() }
             }
