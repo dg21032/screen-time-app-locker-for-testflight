@@ -1,5 +1,6 @@
 require "base64"
 require "digest"
+require "tmpdir"
 
 default_platform(:ios)
 
@@ -67,5 +68,57 @@ platform :ios do
       xcargs: "CURRENT_PROJECT_VERSION=#{ENV.fetch('GITHUB_RUN_NUMBER')}"
     )
     upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+
+  desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."
+  lane :dev do
+    udids = File.readlines("../devices.txt", chomp: true).map(&:strip).reject { |l| l.empty? || l.start_with?("#") }
+    UI.user_error!("Add your iPhone's UDID to devices.txt first.") if udids.empty?
+    setup_ci
+    key = ENV.fetch("ASC_KEY_P8").strip + "\n"
+    key_id = ENV.fetch("ASC_KEY_ID").strip
+    issuer_id = ENV.fetch("ASC_ISSUER_ID").strip
+    app_store_connect_api_key(key_id: key_id, issuer_id: issuer_id, key_content: key)
+    Spaceship::ConnectAPI.token ||= Spaceship::ConnectAPI::Token.create(key_id: key_id, issuer_id: issuer_id, key: key)
+
+    known = Spaceship::ConnectAPI::Device.all.map { |d| d.udid.downcase }
+    udids.each_with_index do |udid, i|
+      next if known.include?(udid.downcase)
+      Spaceship::ConnectAPI::Device.create(name: "iPhone #{i + 1}", platform: "IOS", udid: udid)
+    end
+
+    id = ENV.fetch("BUNDLE_ID")
+    ENV["TEAM_ID"] = Spaceship::ConnectAPI::BundleId.find(id).seed_id
+    # Keeps one development certificate. Xcode would otherwise make a new one every run.
+    ENV["MATCH_PASSWORD"] = Digest::SHA256.hexdigest("match:" + key)
+    match(
+      type: "development",
+      readonly: false,
+      skip_provisioning_profiles: true,
+      app_identifier: id,
+      team_id: ENV["TEAM_ID"],
+      storage_mode: "git",
+      git_url: "https://github.com/#{ENV.fetch('GITHUB_REPOSITORY')}.git",
+      git_branch: "signing",
+      git_basic_authorization: Base64.strict_encode64("x-access-token:#{ENV.fetch('GITHUB_TOKEN')}")
+    )
+
+    sh("cd .. && xcodegen")
+    # Xcode's own signing sets up the App Group and the development version of Family Controls.
+    key_path = File.join(Dir.tmpdir, "AuthKey_#{key_id}.p8")
+    File.write(key_path, key, perm: 0o600)
+    auth = "-allowProvisioningUpdates -authenticationKeyPath #{key_path} " \
+           "-authenticationKeyID #{key_id} -authenticationKeyIssuerID #{issuer_id}"
+    build_app(
+      project: "Holdfast.xcodeproj",
+      scheme: "Holdfast",
+      configuration: "Debug",
+      export_method: "development",
+      export_options: { signingStyle: "automatic", teamID: ENV["TEAM_ID"] },
+      xcargs: "#{auth} ENABLE_DEBUG_DYLIB=NO CURRENT_PROJECT_VERSION=#{ENV.fetch('GITHUB_RUN_NUMBER')}",
+      export_xcargs: auth,
+      output_directory: "build",
+      output_name: "Holdfast.ipa"
+    )
   end
 end

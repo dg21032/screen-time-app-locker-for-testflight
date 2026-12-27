@@ -1,0 +1,1 @@
+# UDIDs of the iPhones that may run the dev build, one per line.

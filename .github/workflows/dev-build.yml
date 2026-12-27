@@ -1,0 +1,27 @@
+name: Dev build
+# Builds Holdfast for the iPhones in devices.txt. Runs when the `dev-build` branch is pushed.
+on:
+  push: { branches: [dev-build] }
+  workflow_dispatch:
+permissions: { contents: write } # match saves encrypted signing files to `signing`
+concurrency: testflight # shares signing files with the TestFlight job
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: com.dg21032.vault
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: brew install xcodegen
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - run: bundle exec fastlane dev
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with: { name: Holdfast, path: build/Holdfast.ipa, if-no-files-found: error }
