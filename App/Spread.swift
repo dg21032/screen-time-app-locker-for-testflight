@@ -78,9 +78,10 @@ private struct Columns: Layout {
         }
     }
 
-    private func frames(_ width: CGFloat, _ views: Subviews, _ cache: inout Cache) -> [CGRect] {
-        guard let middle, middle < width else { return column(views[...], x: 0, width: width) }
-        let left = max(0, middle - Self.gap / 2), right = max(0, width - middle - Self.gap / 2)
+    private func frames(_ width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> [CGRect] {
+        let views = Array(subviews) // slices of SwiftUI's own collection aren't safe to walk
+        guard let middle, width.isFinite, middle + Self.gap / 2 < width else { return column(views[...], x: 0, width: width) }
+        let left = max(0, middle - Self.gap / 2), right = width - middle - Self.gap / 2
         if let marked = views.firstIndex(where: { $0[StartsRight.self] }) {
             return column(views[..<marked], x: 0, width: left) + column(views[marked...], x: middle + Self.gap / 2, width: right)
         }
@@ -101,7 +102,7 @@ private struct Columns: Layout {
         return column(views[..<cache.split], x: 0, width: left) + column(views[cache.split...], x: middle + Self.gap / 2, width: right)
     }
 
-    private func column(_ views: Subviews.SubSequence, x: CGFloat, width: CGFloat) -> [CGRect] {
+    private func column(_ views: ArraySlice<LayoutSubview>, x: CGFloat, width: CGFloat) -> [CGRect] {
         var y: CGFloat = 0
         return views.map { view in
             let height = view.sizeThatFits(.init(width: width, height: nil)).height

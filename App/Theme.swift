@@ -24,9 +24,13 @@ enum Theme {
     /// Flat system bars that match the pages.
     @MainActor static func apply() {
         let bar = UINavigationBarAppearance()
-        bar.configureWithOpaqueBackground()
-        bar.backgroundColor = UIColor(ink)
-        bar.shadowColor = .clear
+        if #available(iOS 26, *) {
+            bar.configureWithTransparentBackground() // the page shows through, and iOS fades what scrolls under it
+        } else {
+            bar.configureWithOpaqueBackground()
+            bar.backgroundColor = UIColor(ink)
+            bar.shadowColor = .clear
+        }
         let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 36, weight: .semibold))
         bar.largeTitleTextAttributes = [.font: large, .kern: -1.0, .foregroundColor: UIColor(text)]
         bar.titleTextAttributes = [.foregroundColor: UIColor(text)]

@@ -126,6 +126,7 @@ struct DemoView: View {
         .onAppear {
             if screen.hasPrefix("friends") { Friends.shared.showSample() }
             if screen != "empty" { model.state = Demo.state(); if screen == "focusing" { _ = try? model.state.startFocus(minutes: 50, now: Date() - 700) }; model.learn = Demo.learn(); model.notes = Demo.notes() }
+            if screen == "settings-sheet" { model.showsSettings = true }
             model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
                                "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
             model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress, "progress-end": .progress][screen] ?? .locks
