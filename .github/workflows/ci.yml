@@ -26,7 +26,7 @@ jobs:
       - run: brew install xcodegen && xcodegen
       - name: Tap through the app in a simulator
         run: |
-          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
           one=(testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
@@ -55,7 +55,7 @@ jobs:
         run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
       - name: Screenshots of every screen with sample data
         run: |
-          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
@@ -82,9 +82,69 @@ jobs:
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen-large.png"
           done
+      - run: sips -Z 1400 shots/*.png >/dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: shots-phone, path: shots }
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    permissions: { contents: read } # it runs someone else's script
+    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      # Apple has no command for folding the simulator. This is a small script, fixed to the version that was reviewed.
+      - uses: actions/checkout@v4
+        with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
+      - name: Start the simulator
+        run: |
+          id=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "HINGE_DEVICE=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+      - run: brew install xcodegen && xcodegen
+      - run: >
+          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Screenshots closed, open, turned and half folded
+        run: |
+          mkdir shots
+          xcrun simctl bootstatus "$HINGE_DEVICE" -b
+          xcrun simctl install "$HINGE_DEVICE" build/Build/Products/Debug-iphonesimulator/Holdfast.app
+          hinge() { tools/hinge/bin/hinge "$@"; }
+          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@"; }
+          snap() { hinge screenshot "shots/duo-$1.png"; }
+          show home; sleep 10
+          for screen in home wait lesson math settings editor learn progress welcome; do show "$screen" -tutor; sleep 6; snap "closed-$screen"; done
+          hinge open --wait; sleep 3; hinge posture
+          for turn in landscape-left portrait; do
+            hinge orient "$turn" || true
+            for screen in home wait lesson math squats settings editor learn progress focusing welcome; do show "$screen" -tutor; sleep 6; snap "open-$turn-$screen"; done
+            for screen in home wait squats math; do
+              show "$screen" -tutor; sleep 5; hinge 100; sleep 3; snap "half-$turn-$screen"; hinge open; sleep 1
+            done
+          done
+          # Folding in the middle of a real challenge must not end it.
+          show app -tapped; sleep 8; snap fold-1-open
+          hinge 100; sleep 3; snap fold-2-half
+          hinge open --wait; sleep 2; snap fold-3-open
+          hinge close --wait || true; sleep 3; snap fold-4-closed
+          hinge open --wait; sleep 3; snap fold-5-open
+      - if: always()
+        run: sips -Z 1400 shots/*.png >/dev/null
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots-duo, path: shots }
+  save:
+    if: always()
+    needs: [build, duo]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: shots, merge-multiple: true }
       - name: Save screenshots to their own branch
         run: |
-          sips -Z 1400 shots/*.png >/dev/null
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git checkout --orphan screenshots
