@@ -169,7 +169,7 @@ struct EditorView: View {
                                         Text(option.detail).font(.footnote).foregroundStyle(Theme.dim)
                                     }
                                     Spacer(minLength: 0)
-                                    if kind == option { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.sky).accessibilityHidden(true) }
+                                    if kind == option { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.mint).accessibilityHidden(true) }
                                 }
                                 .padding(.vertical, 12)
                             }
@@ -235,7 +235,7 @@ struct EditorView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 78)
                     .foregroundStyle(Theme.text)
-                    .background(on ? Theme.blue : Theme.ink)
+                    .background(on ? Theme.accent : Theme.ink)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("way \(option.rawValue)")
             }
@@ -327,7 +327,7 @@ private struct WeekdayPicker: View {
                 .buttonStyle(.plain)
                 .fontWeight(.semibold)
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .background(on ? Theme.blue : Theme.ink)
+                .background(on ? Theme.accent : Theme.ink)
                 .foregroundStyle(Theme.text)
                 .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 .accessibilityAddTraits(on ? .isSelected : [])

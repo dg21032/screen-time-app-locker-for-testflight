@@ -186,7 +186,7 @@ struct FriendsTab: View {
             }
             BigButton(title: "Add a friend", icon: "plus", prominent: social.friends.isEmpty) { social.invite() }
             ShareLink(item: "My day on Holdfast: opened \(mine.opened), walked away \(mine.walkedAway), \(mine.opensLeft) opens left. \(mine.badges) badges and \(mine.courses) courses so far.") {
-                Text("Send my numbers as a message").fontWeight(.medium).foregroundStyle(Theme.sky).frame(minHeight: 44)
+                Text("Send my numbers as a message").fontWeight(.medium).foregroundStyle(Theme.mint).frame(minHeight: 44)
             }
             Button("Stop sharing") { stopping = true }.foregroundStyle(Theme.dim).frame(minHeight: 44)
         }
@@ -201,7 +201,7 @@ private struct FriendCard: View {
         Card {
             HStack(spacing: 12) {
                 Text(name.prefix(1).uppercased()).font(.headline).frame(width: 36, height: 36)
-                    .background(name == "You" ? Theme.blue : Theme.fill, in: Theme.shape).accessibilityHidden(true)
+                    .background(name == "You" ? Theme.accent : Theme.fill, in: Theme.shape).accessibilityHidden(true)
                 Text(name).font(.title2.weight(.semibold)).tracking(-0.4).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(age == 0 ? "Today" : age == 1 ? "Yesterday" : "\(age) days ago").font(.subheadline).foregroundStyle(Theme.dim)

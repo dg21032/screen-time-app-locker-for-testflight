@@ -3,17 +3,17 @@ import LockCore
 import ManagedSettings
 import SwiftUI
 
-/// Always dark, on deep navy. `blue` is for what you press or picked, `sky` for progress, and
+/// Always dark, on deep pine green. `accent` is for what you press or picked, `mint` for progress, and
 /// `signal` marks only what's live or needs a look.
 enum Theme {
-    static let ink = Color(red: 0.024, green: 0.047, blue: 0.133)
-    static let blue = Color(red: 0.13, green: 0.33, blue: 0.96)
-    static let sky = Color(red: 0.42, green: 0.61, blue: 1)
+    static let ink = Color(red: 0.016, green: 0.067, blue: 0.055)
+    static let accent = Color(red: 0.02, green: 0.46, blue: 0.33)
+    static let mint = Color(red: 0.36, green: 0.85, blue: 0.65)
     static let text = Color(red: 0.95, green: 0.955, blue: 0.945)
-    static let dim = Color(red: 0.62, green: 0.68, blue: 0.80)
-    static let line = Color(red: 0.18, green: 0.25, blue: 0.44)
-    static let fill = Color(red: 0.063, green: 0.110, blue: 0.243)
-    static let signal = Color(red: 0.875, green: 0.945, blue: 0.25)
+    static let dim = Color(red: 0.62, green: 0.74, blue: 0.69)
+    static let line = Color(red: 0.11, green: 0.27, blue: 0.22)
+    static let fill = Color(red: 0.035, green: 0.125, blue: 0.102)
+    static let signal = Color(red: 1, green: 0.74, blue: 0.28)
     static let shape = RoundedRectangle(cornerRadius: 3)
 
     /// Flat system bars that match the pages.
@@ -36,7 +36,7 @@ enum Theme {
         for item in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
             item.normal.iconColor = UIColor(dim)
             item.normal.titleTextAttributes = [.foregroundColor: UIColor(dim)]
-            item.selected.iconColor = UIColor(sky)
+            item.selected.iconColor = UIColor(mint)
             item.selected.titleTextAttributes = [.foregroundColor: UIColor(text)]
         }
         UITabBar.appearance().standardAppearance = tabs
@@ -142,7 +142,7 @@ struct BigButton: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             // Disabled ones often say what's missing, so they stay easy to read.
             .foregroundStyle(enabled ? Theme.text : Theme.dim)
-            .background(solid ? Theme.blue : Theme.fill, in: Theme.shape)
+            .background(solid ? Theme.accent : Theme.fill, in: Theme.shape)
             .overlay { if !solid { Theme.shape.strokeBorder(Theme.line) } }
         }
         .buttonStyle(Press())
@@ -162,7 +162,7 @@ struct Segments<Option: Hashable>: View {
                 Button { selection = option } label: {
                     Text(title(option)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(on ? Theme.blue : Color.clear)
+                        .background(on ? Theme.accent : Color.clear)
                 }
                 .buttonStyle(Press())
                 .overlay(alignment: .leading) { if option != options.first { Theme.line.frame(width: 1) } }
@@ -216,7 +216,7 @@ extension View {
 
 struct Bar: View {
     let value: Double
-    var color = Theme.sky
+    var color = Theme.mint
     var body: some View {
         Theme.line.frame(height: 3)
             .overlay(alignment: .leading) { GeometryReader { g in color.frame(width: g.size.width * min(max(value, 0), 1)) } }
@@ -227,7 +227,7 @@ struct Bar: View {
 /// One mark for each, filled for the ones that count.
 struct Pips: View {
     let filled: Int, total: Int
-    var color = Theme.sky
+    var color = Theme.mint
     var body: some View {
         if total > 20 {
             Bar(value: Double(filled) / Double(total), color: color)
@@ -271,7 +271,7 @@ struct LockIcon: View {
         if let s = lock?.activitySelection, !(s.applicationTokens.isEmpty && s.categoryTokens.isEmpty && s.webDomainTokens.isEmpty) {
             AppIcons(selection: s, limit: limit)
         } else {
-            Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Theme.sky)
+            Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Theme.mint)
                 .frame(width: 30, height: 30).background(Theme.fill, in: Theme.shape).accessibilityHidden(true)
         }
     }
@@ -312,7 +312,7 @@ struct TimeChips<Custom: View>: View {
             Text(title).font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .foregroundStyle(Theme.text)
-                .background(on ? Theme.blue : Theme.ink)
+                .background(on ? Theme.accent : Theme.ink)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

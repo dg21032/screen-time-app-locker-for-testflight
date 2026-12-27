@@ -95,7 +95,7 @@ private struct RecentCard: View {
             }
             if sorted.count > 6 {
                 Button(showsAll ? "Show less" : "Show more") { showsAll.toggle() }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sky).frame(minHeight: 44)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.mint).frame(minHeight: 44)
             }
         }
     }

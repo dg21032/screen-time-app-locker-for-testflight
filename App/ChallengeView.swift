@@ -171,7 +171,7 @@ private struct TimerStage: View {
             // Each layer moves a little after the one inside it, like a slow swell.
             ForEach(0..<4, id: \.self) { i in
                 Circle()
-                    .fill(RadialGradient(colors: [Theme.sky.opacity(0.10), Theme.blue.opacity(0.42 - Double(i) * 0.08)],
+                    .fill(RadialGradient(colors: [Theme.mint.opacity(0.10), Theme.accent.opacity(0.42 - Double(i) * 0.08)],
                                          center: .center, startRadius: 0, endRadius: 150))
                     .frame(width: 150 + CGFloat(i) * 46, height: 150 + CGFloat(i) * 46)
                     .scaleEffect(reduceMotion ? 0.9 : inhaling ? 1 : 0.66)
@@ -179,7 +179,7 @@ private struct TimerStage: View {
             }
             Circle().stroke(Theme.line, lineWidth: 2).padding(1)
             Circle().trim(from: 0, to: finished ? 1 : min(1, elapsed / Double(max(1, seconds))))
-                .stroke(finished ? Theme.signal : Theme.sky, style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(1)
+                .stroke(finished ? Theme.signal : Theme.mint, style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(1)
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 1), value: elapsed)
             VStack(spacing: 4) {
@@ -395,7 +395,7 @@ private struct LearnStage: View {
         let pick = Button { choosing = true } label: {
             HStack(spacing: 8) {
                 Text(assignment.topic.isEmpty ? "Pick a lesson" : assignment.topic).fontWeight(.semibold).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.sky).accessibilityHidden(true)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.mint).accessibilityHidden(true)
             }
             .padding(.horizontal, 12).frame(minHeight: 44).field()
         }
