@@ -30,6 +30,9 @@ enum Engine {
         LearnState(earlier: try file.read().learned, now: Date(), calendar: calendar)
     }
 
+    /// App only, and apart from the lessons so finishing one doesn't rewrite every page.
+    static let notes = JSONFile(directory: directory, name: "notes") { MaterialLibrary() }
+
     // MARK: Shields
 
     static func store(_ id: UUID) -> ManagedSettingsStore { ManagedSettingsStore(named: .init(id.uuidString)) }

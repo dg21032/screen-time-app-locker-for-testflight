@@ -1,7 +1,7 @@
 import LockCore
 import SwiftUI
 
-enum LearnRoute: Hashable { case category(String), course(String), topic(String), notebook, entry(UUID), achievements }
+enum LearnRoute: Hashable { case category(String), course(String), topic(String), notes(String), notebook, entry(UUID), achievements }
 
 extension LearnLevel {
     var label: String { ["Beginner", "Intermediate", "Advanced", "Expert"][rawValue] }
@@ -21,6 +21,7 @@ struct LearnTab: View {
                 case .category(let name): CategoryPage(name: name)
                 case .course(let name): CoursePage(name: name)
                 case .topic(let name): TopicPage(topic: name)
+                case .notes(let name): NotesPage(name: name)
                 case .notebook: NotebookPage()
                 case .entry(let id): EntryPage(id: id)
                 case .achievements: AchievementsPage()
@@ -51,14 +52,22 @@ struct LearnTab: View {
             tile("Achievements", "\(learn.earned.count) of \(Achievement.allCases.count)", "rosette", .achievements)
         }
         .padding(.bottom, 22)
+        Card("Your notes") {
+            if model.notes.all.isEmpty {
+                Text("Studying for something? Add a PDF or photos of your notes and get lessons, questions and reviews from them.").foregroundStyle(Theme.dim)
+            }
+            ForEach(model.notes.all) { NotesRow(material: $0) }
+            AddNotesButton { model.learnPath = [.topic($0.name)] }
+        }
         if !learn.courses.isEmpty {
             Card("Your courses") {
                 ForEach(learn.courses.prefix(4), id: \.name) { CourseRow(course: $0) }
             }
         }
-        if !learn.ownTopics.isEmpty {
+        let typed = learn.ownTopics.filter { model.notes.named($0) == nil }
+        if !typed.isEmpty {
             Card("Your own topics") {
-                ForEach(learn.ownTopics.prefix(6), id: \.self) { TopicRow(topic: $0) }
+                ForEach(typed.prefix(6), id: \.self) { TopicRow(topic: $0) }
             }
         }
         Card("Explore") {
@@ -227,6 +236,8 @@ private struct CoursePage: View {
 
 private struct TopicPage: View {
     @EnvironmentObject private var model: Model
+    @Environment(\.dismiss) private var dismiss
+    @State private var deleting = false
     let topic: String
     var body: some View {
         let learn = model.learn, done = learn.entries.reversed().filter { $0.topic == topic && !$0.hidden }
@@ -244,6 +255,21 @@ private struct TopicPage: View {
                     }
                     .frame(minHeight: 44)
                 }
+            }
+            if let own = model.notes.named(topic) {
+                Card("Your notes") {
+                    Text("\(own.covered) of \(own.parts.count) parts covered").monospacedDigit()
+                    Bar(value: Double(own.covered) / Double(own.parts.count))
+                    NavigationLink(value: LearnRoute.notes(topic)) {
+                        HStack { Text("Read your notes").fontWeight(.medium); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.dim).accessibilityHidden(true) }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(Press())
+                    Button("Delete these notes", role: .destructive) { deleting = true }.foregroundStyle(.red).frame(minHeight: 44)
+                }
+                .confirmationDialog("Delete \(topic)?", isPresented: $deleting, titleVisibility: .visible) {
+                    Button("Delete notes", role: .destructive) { model.changeNotes { $0.delete(own.id) }; dismiss() }
+                } message: { Text("Finished lessons stay in your notebook. A lock that uses these notes teaches the topic from its name instead.") }
             }
             if !done.isEmpty { Card("What you've learned") { ForEach(done) { EntryRow(entry: $0) } } }
         }
@@ -410,6 +436,7 @@ private struct AchievementsPage: View {
 // MARK: Choosing what a lock teaches
 
 struct ScopePicker: View {
+    @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
     @Binding var scope: String
     var heading = "Learn about"
@@ -423,6 +450,9 @@ struct ScopePicker: View {
                     choice(Catalog.current, "Your current course")
                     choice(Catalog.reviews, "Your reviews, then new lessons")
                 }
+                if !model.notes.all.isEmpty {
+                    Section("Your notes") { ForEach(model.notes.all) { choice($0.name, $0.name) } }
+                }
                 ForEach(Catalog.all, id: \.name) { category in
                     Section(category.name) {
                         choice(category.name, "Anything in \(category.name), at random")
@@ -435,7 +465,8 @@ struct ScopePicker: View {
                     }
                 }
             } else {
-                choice(typed, "“\(typed)”")
+                ForEach(model.notes.all.filter { $0.name.localizedCaseInsensitiveContains(typed) }) { choice($0.name, "\($0.name), your notes") }
+                if model.notes.named(typed) == nil { choice(typed, "“\(typed)”") }
                 ForEach(Catalog.search(typed).prefix(30), id: \.topic) { choice($0.topic, $0.topic) }
             }
         }

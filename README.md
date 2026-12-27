@@ -9,6 +9,7 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - Learn: Apple's on-device model teaches a topic, hides the lesson and grades your explanation
   (iOS 26 and Apple Intelligence). Plain code rejects short, copied, repeated or filler answers first
 - The Learn tab has 14 categories of courses, four levels per topic, spaced reviews, a notebook, ranks and badges
+- Your own notes: add PDFs, photos or text files; the text is read on the phone and becomes lessons, questions and reviews
 - Move: steps from the motion sensor, squats and push-ups from the front camera
 - If a challenge can't run, it becomes 10 hard math problems
 - Custom challenge, session length and opens per day (3 unless you change it) for each lock

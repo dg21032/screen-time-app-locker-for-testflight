@@ -30,7 +30,7 @@ jobs:
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
           one=(testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testPickingAnotherLessonStartsRightAway testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
+          two=(testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;
             2) flag=-only-testing; list=("${two[@]}") ;;
@@ -64,7 +64,7 @@ jobs:
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
-          for screen in wait lesson reading learn category course topic notebook achievements learn-end achievements-end; do
+          for screen in wait lesson reading learn category course topic notebook notes notes-read achievements learn-end achievements-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 4
             xcrun simctl io "$id" screenshot "shots/$screen.png"

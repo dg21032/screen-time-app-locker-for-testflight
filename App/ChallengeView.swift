@@ -333,6 +333,8 @@ private struct LearnStage: View {
     /// Something else to learn, picked during the challenge.
     @State private var chosen: String?
     @State private var choosing = false
+    /// Which part of someone's own notes this lesson is from.
+    @State private var part: Int?
 
     var body: some View {
         if tutor == nil {
@@ -421,7 +423,7 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func reading(_ lesson: Lesson) -> some View {
-        Text(assignment.level.label).font(.subheadline).foregroundStyle(Theme.dim)
+        Text(part == nil ? assignment.level.label : "From your notes").font(.subheadline).foregroundStyle(Theme.dim)
         Text(lesson.title).font(.title.weight(.semibold)).tracking(-0.6)
         Text(lesson.text).font(.title3).lineSpacing(5)
         ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
@@ -488,6 +490,7 @@ private struct LearnStage: View {
         (step, answer, hint, replies, asking, reviewing, reward) = (.loading, "", nil, [], "", nil, nil)
         usedSecondTry = false
         asked = []
+        part = nil
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
         let scope = chosen ?? self.scope
         if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), let old = model.learn.due(now: Date()).first {
@@ -499,7 +502,15 @@ private struct LearnStage: View {
         }
         assignment = model.learn.next(in: scope)
         do {
-            guard let next = try await tutor?.lesson(assignment, avoiding: titles + model.learn.taught(assignment.topic)) else { return }
+            let avoid = titles + model.learn.taught(assignment.topic)
+            let made: Lesson?
+            if let own = model.notes.named(assignment.topic) {
+                made = try await tutor?.review(own.parts[own.next], assignment, avoiding: avoid)
+                if made != nil { part = own.next }
+            } else {
+                made = try await tutor?.lesson(assignment, avoiding: avoid)
+            }
+            guard let next = made else { return }
             lesson = next
             titles.insert(next.title, at: 0)
             let until = Date() + max(10, Double(AnswerCheck.words(next.text).count) / 5)
@@ -556,6 +567,7 @@ private struct LearnStage: View {
                 let entry = LearnEntry(date: now, topic: assignment.topic, level: assignment.level, title: lesson.title, lesson: lesson.text,
                                        question: lesson.question, takeaway: lesson.takeaway, answer: given, keyPoints: lesson.keyPoints)
                 reward = model.learning { $0.record(entry, now: now, calendar: .current) }
+                if let part { model.changeNotes { $0.pass(assignment.topic, part: part) } }
             } else {
                 model.learning { $0.recordMiss() }
             }

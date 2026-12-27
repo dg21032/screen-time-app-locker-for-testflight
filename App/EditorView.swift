@@ -265,6 +265,10 @@ struct EditorView: View {
                 .padding(.horizontal, 14).frame(minHeight: 54).field()
             }
             .buttonStyle(Press())
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Or study your own notes (optional)").font(.subheadline).foregroundStyle(Theme.dim)
+                AddNotesButton(title: "Upload a PDF or photos") { topic = $0.name }
+            }
             Count(title: "\(questions) correct answer\(questions == 1 ? "" : "s")", value: $questions, range: 1...20)
         case .move:
             Segments(options: [MoveKind.steps, .squats, .pushups], selection: $move) {

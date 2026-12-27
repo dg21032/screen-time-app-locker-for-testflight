@@ -22,6 +22,7 @@ enum Demo {
                      Lock(name: "Lesson", selection: Data(), task: .learn(topic: "Space", count: 1)),
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
+        if ProcessInfo.processInfo.arguments.contains("-notes") { try? Engine.notes.update { $0 = notes() } }
     }
 
     static func learn() -> LearnState {
@@ -42,6 +43,14 @@ enum Demo {
         }
         s.setStarred(s.entries[1].id, true)
         return s
+    }
+
+    static func notes() -> MaterialLibrary {
+        var library = MaterialLibrary()
+        let text = "Cells and energy\n\nMitochondria turn sugar and oxygen into ATP, the molecule a cell spends to do work. Muscle cells hold thousands of them because they need so much energy.\n\n"
+        _ = try? library.add(name: "Biology chapter 4", text: String(repeating: text, count: 40), now: Date())
+        for i in 0..<2 { library.pass("Biology chapter 4", part: i) }
+        return library
     }
 
     static func state() -> AppState {
@@ -71,6 +80,7 @@ struct DemoView: View {
             case "wait": challenge(.timer(seconds: 600))
             case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
                                                            stages: [.learn(topic: "Space", count: 3)], practice: true))
+            case "notes-read": NotesReaderCheck()
             case "math": challenge(.math(level: .medium, count: 5))
             case "lesson": challenge(.learn(topic: "Space", count: 3))
             case "squats": challenge(.move(kind: .squats, count: 10))
@@ -84,9 +94,9 @@ struct DemoView: View {
         }
         .onAppear {
             if screen.hasPrefix("friends") { Friends.shared.showSample() }
-            if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn() }
+            if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn(); model.notes = Demo.notes() }
             model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
-                               "achievements": [.achievements], "achievements-end": [.achievements]][screen] ?? []
+                               "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
             model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress][screen] ?? .locks
         }
     }

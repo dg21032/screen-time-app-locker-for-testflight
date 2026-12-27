@@ -31,6 +31,7 @@ final class Model: ObservableObject {
     @Published var tab = AppTab.locks
     @Published var learn = LearnState()
     @Published var learnPath: [LearnRoute] = []
+    @Published var notes = MaterialLibrary()
 
     func attempt(_ action: () throws -> Void) {
         do { try action() } catch { alert("Something went wrong", error.localizedDescription) }
@@ -54,6 +55,7 @@ final class Model: ObservableObject {
         #endif
         reload()
         do { learn = try Engine.learning.read() } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
+        do { notes = try Engine.notes.read() } catch { alert("Your notes couldn't be read", error.localizedDescription) }
         Friends.shared.resume()
         guard authorized else { return }
         Engine.clearNotifications()
@@ -104,6 +106,16 @@ final class Model: ObservableObject {
             alert("Your lessons couldn't be saved", error.localizedDescription)
             return nil
         }
+    }
+
+    func addNotes(name: String, text: String) throws -> Material {
+        let (library, material) = try Engine.notes.update { l in let m = try l.add(name: name, text: text, now: Date()); return (l, m) }
+        notes = library
+        return material
+    }
+
+    func changeNotes(_ change: (inout MaterialLibrary) -> Void) {
+        do { notes = try Engine.notes.update { change(&$0); return $0 } } catch { alert("Your notes couldn't be saved", error.localizedDescription) }
     }
 
     private func endWait() {

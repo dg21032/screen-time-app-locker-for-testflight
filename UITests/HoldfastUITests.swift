@@ -208,6 +208,37 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
     }
+    func testStudyingYourOwnNotes() {
+        launch("-tutor", "-notes"); open("Lesson")
+        app.buttons["pick lesson"].tap()
+        tapLabel("Biology chapter 4")
+        startQuestion()
+        XCTAssertEqual(app.buttons["pick lesson"].label, "Biology chapter 4")
+        answer("Tiny organs called mitochondria scatter energy around the cell") // the test tutor accepts "scatter"
+        XCTAssertTrue(app.staticTexts["Correct"].waitForExistence(timeout: 5))
+        app.buttons["Finish"].tap()
+        expectOpened("Lesson")
+        app.tabBars.buttons["Learn"].tap()
+        tapLabel("Biology chapter 4")
+        XCTAssertTrue(app.staticTexts["What you've learned"].waitForExistence(timeout: 5))
+        tapLabel("Read your notes")
+        XCTAssertTrue(app.staticTexts["Part 1"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        tapLabel("Delete these notes")
+        app.buttons["Delete notes"].tap()
+        XCTAssertTrue(app.staticTexts["Your notes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Biology chapter 4"].exists)
+    }
+    func testNotesReaderReadsPDFsScansAndPhotos() {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo", "notes-read"]
+        app.launch()
+        let result = app.staticTexts["result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 20))
+        expectation(for: NSPredicate(format: "label != 'Reading'"), evaluatedWith: result)
+        waitForExpectations(timeout: 60)
+        for word in ["mitochondria", "ribosomes", "membranes"] { XCTAssertTrue(result.label.contains(word), result.label) }
+    }
     func testPickingAnotherLessonStartsRightAway() {
         launch("-tutor"); open("Lesson")
         XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
