@@ -7,6 +7,7 @@ permissions: { contents: write } # match saves encrypted signing files to `signi
 concurrency: testflight # shares signing files with the TestFlight job
 jobs:
   build:
+    if: github.event.repository.private # the finished app names its owner and iPhones
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -17,7 +18,7 @@ jobs:
       - run: brew install xcodegen
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
-      - run: bundle exec fastlane dev
+      - run: ruby fastlane/quietly.rb bundle exec fastlane dev
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
