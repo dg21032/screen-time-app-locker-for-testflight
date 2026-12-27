@@ -12,6 +12,23 @@ final class AppSettings: ObservableObject {
         didSet { if let data = try? JSONEncoder().encode(profile) { UserDefaults.standard.set(data, forKey: "profile") } }
     }
 
+    /// Minutes after midnight, or nil when it's off.
+    @Published private(set) var remindAt = UserDefaults.standard.object(forKey: "remindAt") as? Int
+    @Published var reminderRefused = false
+
+    func remind(at minute: Int?) {
+        remindAt = minute
+        UserDefaults.standard.set(minute, forKey: "remindAt")
+        Reminders.refresh(Model.shared.learn)
+        guard minute != nil else { return reminderRefused = false }
+        Task {
+            guard await !Reminders.allowed() else { return reminderRefused = false }
+            remindAt = nil
+            UserDefaults.standard.removeObject(forKey: "remindAt")
+            reminderRefused = true
+        }
+    }
+
     private static func savedProfile() -> Profile {
         UserDefaults.standard.data(forKey: "profile").flatMap { try? JSONDecoder().decode(Profile.self, from: $0) } ?? Profile()
     }
@@ -67,6 +84,18 @@ struct SettingsView: View {
                     let goal = model.learn.dailyGoal
                     Count(title: "\(goal) lesson\(goal == 1 ? "" : "s") a day", value: Binding(
                         get: { model.learn.dailyGoal }, set: { new in model.learning { $0.dailyGoal = new } }), range: 1...20)
+                    Toggle("Daily reminder", isOn: Binding(get: { settings.remindAt != nil }, set: { settings.remind(at: $0 ? 19 * 60 : nil) }))
+                        .fontWeight(.medium).tint(Theme.accent).frame(minHeight: 44)
+                    if let minute = settings.remindAt {
+                        DatePicker("Remind me at", selection: Binding(
+                            get: { Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date() },
+                            set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); settings.remind(at: c.hour! * 60 + c.minute!) }),
+                                   displayedComponents: .hourAndMinute)
+                        Text("Skipped on days you've met your goal. It stops if you don't open Holdfast for a week.").font(.subheadline).foregroundStyle(Theme.dim)
+                    }
+                    if settings.reminderRefused {
+                        Text("Notifications are off for Holdfast. Turn them on in your iPhone's Settings, then try again.").font(.subheadline).foregroundStyle(Theme.signal)
+                    }
                 }
                 Card("Friends") {
                     SpecRow(title: "Sharing your numbers", value: social.phase == .on ? "On" : "Off")
@@ -98,7 +127,7 @@ struct SettingsView: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            TextField("Your name", text: $settings.profile.name)
+            TextField("Your name", text: $settings.profile.name, prompt: Text("Your name").foregroundColor(Theme.dim))
                 .textContentType(.givenName).autocorrectionDisabled().submitLabel(.done)
                 .padding(.horizontal, 14).frame(minHeight: 54).field()
                 .accessibilityIdentifier("profile name")

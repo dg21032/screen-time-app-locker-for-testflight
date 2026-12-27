@@ -17,6 +17,8 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - Leaving the app or locking the phone cancels any challenge
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
 - Friends (optional): share daily opens, walk-aways and opens left, plus badges, courses and lessons, through a Game Center leaderboard
+- Focus sessions shut every lock for 5 minutes to 4 hours and can't be stopped early. Shortcuts and Siri can start one
+- A weekly review of opens and walk-aways, and an optional daily lesson reminder
 - Settings: light, afternoon, dark or automatic by time of day, plus a name and picture
 - Breathing timer, optional intention and "walked away" count
 

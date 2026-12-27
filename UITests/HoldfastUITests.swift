@@ -208,6 +208,24 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
     }
+    func testFocusShutsEverything() {
+        launch()
+        tapLabel("Start a focus session")
+        XCTAssertTrue(app.buttons["Start focus"].waitForExistence(timeout: 5))
+        app.buttons["Start focus"].tap()
+        XCTAssertTrue(app.staticTexts["Focus is on"].waitForExistence(timeout: 5))
+        for name in ["Waiting", "Numbers", "Lesson", "Squats"] { XCTAssertFalse(app.buttons["open \(name)"].exists, name) }
+        app.swipeDown()
+        card("Waiting").tap()
+        XCTAssertTrue(app.staticTexts["You can change or delete it after focus."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Change this lock"].exists)
+        // Closing the app doesn't end it.
+        app.terminate()
+        app.launchArguments += ["-keep"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Focus is on"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["open Waiting"].exists)
+    }
     func testSettingsChangeTheLookAndProfile() {
         launch()
         app.buttons["Settings"].tap()
@@ -220,6 +238,10 @@ final class HoldfastUITests: XCTestCase {
             XCTAssertTrue(app.buttons[look].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons[look].isSelected, "still open after changing to \(look)")
         }
+        let reminder = app.switches["Daily reminder"]
+        for _ in 0..<4 where !(reminder.exists && reminder.isHittable) { app.swipeUp() }
+        reminder.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Remind me at"].waitForExistence(timeout: 5) || app.datePickers.firstMatch.exists)
         app.buttons["Done"].tap()
         XCTAssertTrue(card("Waiting").waitForExistence(timeout: 5))
         // Both are still there after a restart.

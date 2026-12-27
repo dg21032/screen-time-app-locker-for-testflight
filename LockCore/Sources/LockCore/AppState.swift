@@ -20,6 +20,9 @@ public struct AppState: Codable, Sendable {
     public private(set) var events: [LogEvent] = []
     /// Newest first. Optional so state saved by earlier builds still loads.
     private var learnedLog: [Learned]?
+    /// Every lock is shut until then, whatever its rule. Optional, like the log, for earlier builds.
+    private var focusUntil: Date?
+    private var focusLog: [FocusSession]?
     public var startedAt: Date
     /// Set by the shield when someone asks to open what it's covering.
     public var route: Route?
@@ -40,6 +43,7 @@ public struct AppState: Codable, Sendable {
 
     private func ruleIsBlocking(_ lock: Lock, now: Date, calendar: Calendar) -> Bool {
         guard lock.enabled else { return false }
+        if focusEnd(now: now) != nil { return true }
         switch lock.rule {
         case .always: return true
         case .dailyLimit: return runtime[lock.id]?.limitReachedDay == Self.dayKey(now, calendar: calendar)
@@ -81,7 +85,34 @@ public struct AppState: Codable, Sendable {
         max(0, lock.opensPerDay - opensToday(lock.id, now: now, calendar: calendar))
     }
 
+    /// When the focus session running now ends.
+    public func focusEnd(now: Date) -> Date? { focusUntil.flatMap { $0 > now ? $0 : nil } }
+    public var focusSessions: [FocusSession] { focusLog ?? [] }
+
     // MARK: Changes
+
+    public static let focusRange = 5...240
+
+    /// Shuts everything at once. Nothing opens or changes until it ends, so it can't be stopped early.
+    public mutating func startFocus(minutes: Int, now: Date) throws -> Date {
+        guard focusEnd(now: now) == nil else { throw LockError.focusing }
+        guard locks.contains(where: \.enabled) else { throw LockError.nothingToFocus }
+        let length = min(max(minutes, Self.focusRange.lowerBound), Self.focusRange.upperBound)
+        let until = now + TimeInterval(length * 60)
+        focusUntil = until
+        for id in locks.map(\.id) {
+            runtime[id]?.request = nil
+            runtime[id]?.unlockedUntil = nil
+            runtime[id]?.editableUntil = nil
+        }
+        focusLog = focusSessions.filter { $0.startedAt > now - 400 * 86400 } + [FocusSession(startedAt: now, minutes: length)]
+        return until
+    }
+
+    /// For iOS's callback at the end, which can come a moment early.
+    public mutating func finishFocus(now: Date) {
+        if let end = focusUntil, end <= now + 5 { focusUntil = nil }
+    }
 
     /// Drops waits nobody is watching, e.g. after the app was closed partway through one.
     public mutating func cancelAllWaits(now: Date) {
@@ -104,6 +135,7 @@ public struct AppState: Codable, Sendable {
     }
 
     public mutating func update(_ lock: Lock, now: Date) throws {
+        guard focusEnd(now: now) == nil else { throw LockError.focusing }
         guard let i = locks.firstIndex(where: { $0.id == lock.id }) else { throw LockError.notFound }
         guard canEdit(lock.id, now: now) else { throw LockError.notEditable }
         var next = locks
@@ -118,6 +150,7 @@ public struct AppState: Codable, Sendable {
     }
 
     public mutating func delete(_ id: UUID, now: Date) throws {
+        guard focusEnd(now: now) == nil else { throw LockError.focusing }
         _ = try lock(id)
         guard canEdit(id, now: now) else { throw LockError.notEditable }
         locks.removeAll { $0.id == id }
@@ -150,6 +183,7 @@ public struct AppState: Codable, Sendable {
     /// already running it's returned unchanged, so tapping again never restarts or shortens it.
     @discardableResult
     public mutating func startWaits(_ ids: [UUID], purpose: Purpose, now: Date, calendar: Calendar) throws -> WaitRequest {
+        guard focusEnd(now: now) == nil else { throw LockError.focusing }
         let covering = try ids.map(lock)
         guard !covering.isEmpty else { throw LockError.notFound }
         let running = ids.map { request($0, now: now) }
@@ -192,6 +226,7 @@ public struct AppState: Codable, Sendable {
 
     /// Uses a finished wait to open the lock. Returns when it relocks.
     public mutating func open(_ id: UUID, minutes: Int, intention: String?, now: Date, calendar: Calendar) throws -> Date {
+        guard focusEnd(now: now) == nil else { throw LockError.focusing }
         let lock = try lock(id)
         guard let r = request(id, now: now), r.purpose == .open, now >= r.readyAt else { throw LockError.notReady }
         if opensLeft(lock, now: now, calendar: calendar) == 0 { throw LockError.noOpensLeft }

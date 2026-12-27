@@ -19,8 +19,10 @@ enum Demo {
         if !args.contains("-keep") {
             Looks.chosen = args.firstIndex(of: "-look").flatMap { $0 + 1 < args.count ? Look(rawValue: args[$0 + 1]) : nil } ?? .dark
             UserDefaults.standard.removeObject(forKey: "profile")
+            UserDefaults.standard.removeObject(forKey: "remindAt")
         }
         guard isLive else { return }
+        if args.contains("-keep") { return }
         try? FileManager.default.contentsOfDirectory(at: Engine.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }.forEach(FileManager.default.removeItem)
         let locks = [Lock(name: "Waiting", selection: Data(), waitSeconds: 6),
@@ -61,11 +63,27 @@ enum Demo {
 
     static func state() -> AppState {
         let now = Date(), calendar = Calendar.current
-        var s = AppState(startedAt: now - 4 * 86400)
+        var s = AppState(startedAt: now - 20 * 86400)
         let social = Lock(name: "Instagram", selection: Data(), waitSeconds: 60, task: .learn(topic: "Space", count: 3))
         let video = Lock(name: "Video", selection: Data(), waitSeconds: 30, maxSessionMinutes: 30, task: .math(level: .medium, count: 5))
         let work = Lock(name: "News", selection: Data(), rule: .dailyLimit(minutes: 30), waitSeconds: 300, task: .move(kind: .squats, count: 10))
         for lock in [social, video, work] { try? s.add(lock, now: now - 3600) }
+        // Two weeks of ups and downs for the charts.
+        for back in stride(from: 13, through: 1, by: -1) {
+            let day = now - Double(back) * 86400
+            for i in 0..<[3, 1, 2, 4, 2, 0, 3][back % 7] {
+                let at = day - Double(i) * 1500
+                if i % 2 == 0 {
+                    _ = try? s.startWait(social.id, purpose: .open, now: at, calendar: calendar)
+                    s.cancelWait(social.id, now: at + 5)
+                } else {
+                    _ = try? s.startWait(video.id, purpose: .open, now: at, calendar: calendar)
+                    _ = try? s.completeStage([video.id], now: at + 40)
+                    _ = try? s.open(video.id, minutes: 5, intention: nil, now: at + 40, calendar: calendar)
+                }
+            }
+        }
+        _ = try? s.startFocus(minutes: 50, now: now - 2 * 86400)
         _ = try? s.startWait(social.id, purpose: .open, now: now - 1800, calendar: calendar)
         s.cancelWait(social.id, now: now - 1790)
         _ = try? s.startWait(video.id, purpose: .open, now: now - 90, calendar: calendar)
@@ -88,6 +106,7 @@ struct DemoView: View {
                                                            stages: [.learn(topic: "Space", count: 3)], practice: true))
             case "notes-read": NotesReaderCheck()
             case "settings": SettingsView()
+            case "focus": FocusView()
             case "settings-end": SettingsView().defaultScrollAnchor(.bottom)
             case "math": challenge(.math(level: .medium, count: 5))
             case "lesson": challenge(.learn(topic: "Space", count: 3))
@@ -95,17 +114,17 @@ struct DemoView: View {
             case "editor": EditorView(lock: nil)
             case "editor-end": EditorView(lock: nil).defaultScrollAnchor(.bottom)
             case "edit": if let lock = Demo.state().locks.first { EditorView(lock: lock) }
-            case "learn-end", "achievements-end": RootTabs().defaultScrollAnchor(.bottom)
+            case "learn-end", "achievements-end", "progress-end": RootTabs().defaultScrollAnchor(.bottom)
             case "lock": NavigationStack { if let lock = model.state.locks.first { LockView(id: lock.id) } }
             default: RootTabs()
             }
         }
         .onAppear {
             if screen.hasPrefix("friends") { Friends.shared.showSample() }
-            if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn(); model.notes = Demo.notes() }
+            if screen != "empty" { model.state = Demo.state(); if screen == "focusing" { _ = try? model.state.startFocus(minutes: 50, now: Date() - 700) }; model.learn = Demo.learn(); model.notes = Demo.notes() }
             model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
                                "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
-            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress][screen] ?? .locks
+            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress, "progress-end": .progress][screen] ?? .locks
         }
     }
 

@@ -102,10 +102,10 @@ enum Engine {
 
     /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
     /// session ends. That way sessions can be any length, and its start relocks.
-    private static func scheduleRelock(_ id: UUID, at date: Date) throws {
+    private static func callBack(_ name: DeviceActivityName, at date: Date) throws {
         if isDemo { return }
         let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
-        try DeviceActivityCenter().startMonitoring(relockName(id), during: DeviceActivitySchedule(
+        try DeviceActivityCenter().startMonitoring(name, during: DeviceActivitySchedule(
             intervalStart: calendar.dateComponents(parts, from: date),
             intervalEnd: calendar.dateComponents(parts, from: date + 20 * 60), repeats: false))
     }
@@ -123,12 +123,26 @@ enum Engine {
             for id in ids {
                 let end = try state.open(id, minutes: minutes, intention: intention, now: Date(), calendar: calendar)
                 // If iOS can't promise to relock, this throws and everything stays shut.
-                try scheduleRelock(id, at: end)
+                try callBack(relockName(id), at: end)
                 ends.append(end)
             }
             return (state, ends.min() ?? Date())
         }
         applyShields(state)
+        return until
+    }
+
+    static let focus = DeviceActivityName("focus")
+
+    static func startFocus(minutes: Int) throws -> Date {
+        let (state, until) = try file.update { state in
+            let until = try state.startFocus(minutes: minutes, now: Date())
+            // If iOS can't promise to end it, this throws and nothing changes.
+            try callBack(focus, at: until)
+            return (state, until)
+        }
+        applyShields(state)
+        try? syncMonitoring(state) // drops the relocks of sessions it cut short
         return until
     }
 
@@ -156,7 +170,8 @@ enum Engine {
     }
 
     static func clearNotifications() {
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        // Only this one is waiting: daily reminders have to stay.
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["start"])
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 }

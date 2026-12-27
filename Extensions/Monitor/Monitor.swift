@@ -12,6 +12,7 @@ final class MonitorExtension: DeviceActivityMonitor {
                 if !state.isUnlocked(id, now: Date() + 5) { state.relock(id) }
             }
         }
+        if activity == Engine.focus { try? Engine.file.update { $0.finishFocus(now: Date()) } }
         try? Engine.applyShields()
     }
 

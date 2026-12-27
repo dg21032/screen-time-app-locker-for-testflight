@@ -31,7 +31,10 @@ final class ShieldConfigExtension: ShieldConfigurationDataSource {
 
         var subtitle = "Open Holdfast to unlock it."
         var action = "Start"
-        if let state, let lock = locks.first {
+        if let end = state?.focusEnd(now: now) {
+            subtitle = "Focus is on until \(end.formatted(date: .omitted, time: .shortened))."
+            action = "View in Holdfast"
+        } else if let state, let lock = locks.first {
             if locks.contains(where: { state.opensLeft($0, now: now, calendar: Engine.calendar) == 0 }) {
                 subtitle = "No opens left today for \(lock.name)."
                 action = "View in Holdfast"

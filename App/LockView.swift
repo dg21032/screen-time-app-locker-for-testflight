@@ -57,6 +57,8 @@ struct LockView: View {
                 Text("You can change this lock for \(countdown(to: until, now: now))").fontWeight(.medium).monospacedDigit().foregroundStyle(Theme.signal)
                 BigButton(title: "Edit", icon: "slider.horizontal.3") { editing = true }
                 Button("Delete lock", role: .destructive) { confirmDelete = true }.foregroundStyle(Theme.danger).frame(minHeight: 44)
+            } else if model.state.focusEnd(now: now) != nil {
+                Text("You can change or delete it after focus.").foregroundStyle(Theme.dim)
             } else {
                 Text("Change or delete it").fontWeight(.medium)
                 Text("Wait \(AppState.editWaitSeconds) seconds first, then you can save one change.")

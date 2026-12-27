@@ -29,7 +29,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
-          one=(testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
+          one=(testFocusShutsEverything testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
           two=(testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;
@@ -59,7 +59,7 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end; do
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
@@ -70,7 +70,7 @@ jobs:
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
           for look in light afternoon; do
-            for screen in home wait lesson progress friends learn editor settings achievements-end; do
+            for screen in home wait lesson progress friends learn editor settings achievements-end focusing; do
               xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor -look "$look"
               sleep 6
               xcrun simctl io "$id" screenshot "shots/$screen-$look.png"

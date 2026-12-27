@@ -55,7 +55,7 @@ final class Model: ObservableObject {
         if Demo.screen != nil, !Demo.isLive { return }
         #endif
         reload()
-        do { learn = try Engine.learning.read() } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
+        do { learn = try Engine.learning.read(); Reminders.refresh(learn) } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
         do { notes = try Engine.notes.read() } catch { alert("Your notes couldn't be read", error.localizedDescription) }
         Friends.shared.resume()
         guard authorized else { return }
@@ -78,6 +78,9 @@ final class Model: ObservableObject {
 
     func begin(_ ids: [UUID], purpose: Purpose, link: String? = nil) {
         guard wait == nil else { return }
+        if let end = state.focusEnd(now: Date()) {
+            return alert("Focus is on", "Everything stays locked until \(end.formatted(date: .omitted, time: .shortened)).")
+        }
         attempt {
             let request = try Engine.startWait(ids, purpose: purpose)
             let locks = try Engine.file.read().locks.filter { ids.contains($0.id) }
@@ -87,6 +90,15 @@ final class Model: ObservableObject {
             showsSettings = false
             UIApplication.shared.isIdleTimerDisabled = true
         }
+    }
+
+    /// Returns when it ends, or nil if it couldn't start.
+    @discardableResult
+    func startFocus(minutes: Int) -> Date? {
+        if wait != nil { cancelWait() }
+        var until: Date?
+        attempt { until = try Engine.startFocus(minutes: minutes) }
+        return until
     }
 
     /// The same challenge without a lock behind it.
@@ -102,6 +114,7 @@ final class Model: ObservableObject {
         do {
             let (state, result) = try Engine.learning.update { s in let r = change(&s); return (s, r) }
             learn = state
+            Reminders.refresh(state)
             Friends.shared.changed()
             return result
         } catch {

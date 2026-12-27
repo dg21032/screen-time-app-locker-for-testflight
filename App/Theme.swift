@@ -165,7 +165,7 @@ struct Segments<Option: Hashable>: View {
             ForEach(options, id: \.self) { option in
                 let on = selection == option
                 Button { selection = option } label: {
-                    Text(title(option)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title(option)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .foregroundStyle(on ? Theme.onAccent : Theme.text)
                         .background(on ? Theme.accent : Color.clear)
@@ -175,6 +175,7 @@ struct Segments<Option: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge) // segments can't grow sideways
         .clipShape(Theme.shape)
         .overlay { Theme.shape.strokeBorder(Theme.line) }
         .sensoryFeedback(.selection, trigger: selection)

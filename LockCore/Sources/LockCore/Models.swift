@@ -123,6 +123,7 @@ public enum LockStatus: Equatable, Sendable {
 public enum LockError: Error, Equatable, LocalizedError {
     case notFound, notReady, noOpensLeft, notEditable, tooManyLocks, tooManyWindows
     case tooManyUnlocked, windowTooShort, emptyWindow, badChallenge
+    case focusing, nothingToFocus
 
     public var errorDescription: String? {
         switch self {
@@ -135,6 +136,8 @@ public enum LockError: Error, Equatable, LocalizedError {
         case .tooManyUnlocked: "Too many locks are open at once. Relock one first."
         case .windowTooShort: "A schedule has to be at least 15 minutes long."
         case .emptyWindow: "Choose at least one day."
+        case .focusing: "Focus is on. Everything stays locked until it ends."
+        case .nothingToFocus: "Lock at least one app first."
         case .badChallenge: "Finish setting up the challenge first."
         }
     }

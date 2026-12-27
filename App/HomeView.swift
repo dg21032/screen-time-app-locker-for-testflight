@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var model: Model
     @State private var adding = false
+    @State private var focusing = false
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -12,8 +13,13 @@ struct HomeView: View {
                     if model.state.locks.isEmpty {
                         empty
                     } else {
+                        let focus = model.state.focusEnd(now: context.date)
+                        if let focus { FocusCard(until: focus, now: context.date) }
                         ForEach(model.state.locks) { LockCard(lock: $0, now: context.date) }
-                        Card { BigButton(title: "Lock more apps", icon: "plus", prominent: false) { adding = true } }
+                        Card {
+                            if focus == nil { BigButton(title: "Start a focus session", icon: "scope", prominent: false) { focusing = true } }
+                            BigButton(title: "Lock more apps", icon: "plus", prominent: false) { adding = true }
+                        }
                     }
                 }
             }
@@ -22,6 +28,7 @@ struct HomeView: View {
             .settingsButton()
             .navigationDestination(for: UUID.self) { LockView(id: $0) }
             .sheet(isPresented: $adding) { EditorView(lock: nil) }
+            .sheet(isPresented: $focusing) { FocusView() }
         }
     }
 
@@ -103,6 +110,8 @@ struct OpenButton: View {
 
     var body: some View {
         switch status {
+        case .locked where model.state.focusEnd(now: now) != nil:
+            Text("Opens again after focus.").font(.subheadline).foregroundStyle(Theme.dim)
         case .locked where model.state.opensLeft(lock, now: now, calendar: .current) == 0:
             Text("No opens left today. Try again tomorrow.").font(.subheadline).foregroundStyle(Theme.dim)
         case .locked:

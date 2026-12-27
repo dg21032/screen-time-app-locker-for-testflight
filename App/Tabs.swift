@@ -52,6 +52,7 @@ struct ProgressTab: View {
         let state = model.state, now = Date()
         TabPage(title: "Progress") {
             TodayCard(now: now)
+            WeekCard(state: state, now: now)
             if !state.locks.isEmpty {
                 Card("Opens left today") {
                     ForEach(state.locks) { lock in
