@@ -54,12 +54,12 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor wait math train progress squats; do
+          for screen in welcome empty home lock editor math train progress squats; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
-          for screen in lesson learn category course topic notebook achievements; do
+          for screen in wait lesson learn category course topic notebook achievements; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 4
             xcrun simctl io "$id" screenshot "shots/$screen.png"

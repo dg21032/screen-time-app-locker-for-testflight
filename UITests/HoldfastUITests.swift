@@ -34,7 +34,28 @@ final class HoldfastUITests: XCTestCase {
     }
 
     func testTimerOpensTheLock() {
-        launch(); open("Waiting"); expectOpened("Waiting")
+        launch(); open("Waiting")
+        XCTAssertTrue(app.descendants(matching: .any)["quote"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 12))
+        sleep(4)
+        XCTAssertTrue(app.buttons["Continue"].exists, "stays until you tap it")
+        app.buttons["Continue"].tap()
+        expectOpened("Waiting")
+    }
+    func testLeavingAfterTheTimerEndsStillCancels() {
+        launch(); open("Waiting")
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 12))
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(app.alerts["Challenge cancelled"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        expectNothingOpen()
+    }
+    func finishTimer() {
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 12))
+        app.buttons["Continue"].tap()
     }
     func testLeavingCancelsTheTimer() {
         launch(); open("Waiting")
@@ -54,7 +75,7 @@ final class HoldfastUITests: XCTestCase {
     func testOpensRunOutAndCannotBeRaisedFreely() {
         launch()
         for left in [2, 1, 0] {
-            open("Waiting"); expectOpened("Waiting")
+            open("Waiting"); finishTimer(); expectOpened("Waiting")
             app.buttons["Lock it now"].tap()
             XCTAssertTrue(app.buttons["Waiting, Locked, \(left) of 3 opens left today"].waitForExistence(timeout: 5), app.debugDescription)
         }
@@ -62,7 +83,8 @@ final class HoldfastUITests: XCTestCase {
         card("Waiting").tap()
         XCTAssertFalse(app.buttons["Edit"].exists, "no free editing")
         app.buttons["Change this lock"].tap()
-        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 15), "after the wait")
+        finishTimer()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "after the wait")
         app.buttons["Edit"].tap()
         XCTAssertTrue(app.staticTexts["3 opens a day"].waitForExistence(timeout: 5))
     }
@@ -205,7 +227,7 @@ final class HoldfastUITests: XCTestCase {
         tapLabel("Current course")
         XCTAssertTrue(app.navigationBars["Learn about"].waitForExistence(timeout: 5))
         app.buttons["Everything in Science"].tap()
-        XCTAssertTrue(app.staticTexts["Science"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Topic' AND label CONTAINS 'Science'")).firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing chosen to lock yet")
     }
 }

@@ -24,7 +24,12 @@ struct ChallengeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 14) {
+                Button { model.cancelWait() } label: {
+                    Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
+                        .background(Theme.paper.opacity(0.14), in: Circle())
+                }
+                .accessibilityLabel(wait.practice ? "Stop practising" : "Never mind")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
                     if wait.stages.count > 1 {
@@ -48,13 +53,6 @@ struct ChallengeView: View {
             .padding(.horizontal, 20).padding(.vertical, 10)
 
             stage.id("\(wait.index)\(swapped)").frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Button { model.cancelWait() } label: {
-                Text(wait.practice ? "Stop practising" : "Never mind").font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.paper.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .padding(.horizontal, 20).padding(.vertical, 8)
         }
         .foregroundStyle(Theme.paper)
         .tint(Theme.amber)
@@ -77,9 +75,9 @@ struct ChallengeView: View {
     private func swap() { swapped = true }
 
     private func finish() {
-        let (id, minutes, intention) = (wait.id, minutes, intention)
+        let (index, id, minutes, intention) = (wait.index, wait.id, minutes, intention)
         // Its own task, because finishing removes this view.
-        Task { await model.finishStage(of: id, minutes: minutes, intention: intention) }
+        Task { await model.finishStage(index, of: id, minutes: minutes, intention: intention) }
     }
 }
 
@@ -134,17 +132,21 @@ private struct TimerStage: View {
     let done: () -> Void
     private var readyAt: Date { startedAt + TimeInterval(seconds) }
 
+    @State private var finished = false
+
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 TimelineView(.periodic(from: startedAt, by: 1)) { circle(now: $0.date) }
-                Text("Stay on this screen. If you leave, the timer cancels.")
-                    .font(.subheadline).opacity(0.8).multilineTextAlignment(.center)
+                if finished { NextButton(title: "Continue", action: done) }
+                QuoteCard()
                 if asksWhy {
                     TextField("", text: $intention, prompt: Text("What for? (optional)").foregroundStyle(Theme.paper.opacity(0.6)))
                         .padding(14)
                         .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                Text(finished ? "Take your time. Leaving Holdfast still cancels it." : "Stay on this screen. If you leave, the timer cancels.")
+                    .font(.footnote).opacity(0.8).multilineTextAlignment(.center)
             }
             .padding(24)
         }
@@ -153,8 +155,9 @@ private struct TimerStage: View {
             while Date() < readyAt {
                 do { try await Task.sleep(for: .seconds(max(0.05, readyAt.timeIntervalSinceNow))) } catch { return }
             }
-            done()
+            withAnimation { finished = true }
         }
+        .sensoryFeedback(.success, trigger: finished)
     }
 
     private func circle(now: Date) -> some View {
@@ -170,12 +173,50 @@ private struct TimerStage: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 1), value: elapsed)
             VStack(spacing: 4) {
-                Text(countdown(to: readyAt, now: now)).font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
-                Text(inhaling ? "Breathe in" : "Breathe out").opacity(0.8)
+                if finished {
+                    Image(systemName: "checkmark").font(.system(size: 60, weight: .bold)).foregroundStyle(Theme.amber)
+                    Text("Done").font(.title3.bold())
+                } else {
+                    Text(countdown(to: readyAt, now: now)).font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                    Text(inhaling ? "Breathe in" : "Breathe out").opacity(0.8)
+                }
             }
         }
         .frame(width: 250, height: 250)
         .padding(6)
+    }
+}
+
+/// Real quotes, taking turns with new lines from the on-device AI when it's available.
+private struct QuoteCard: View {
+    @State private var quote = Quotes.real.randomElement()!
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(quote.text).font(.system(.title3, design: .serif).weight(.semibold)).lineSpacing(3)
+            Text(quote.credit).font(.footnote).opacity(0.8)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, minHeight: 110)
+        .id(quote).transition(.opacity)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("quote")
+        .task {
+            let tutor = Tutors.make()
+            var upcoming = Quotes.real.shuffled().filter { $0 != quote }, figures = Quotes.figures.shuffled(), useAI = true
+            while !Task.isCancelled {
+                let began = Date()
+                var next: Quote?
+                if useAI, let tutor, let figure = figures.popLast() {
+                    next = (try? await tutor.line(inSpiritOf: figure.name, theme: figure.theme)).flatMap { Quotes.aiLine($0, spiritOf: figure.name) }
+                }
+                useAI.toggle()
+                if upcoming.isEmpty { upcoming = Quotes.real.shuffled() }
+                if figures.isEmpty { figures = Quotes.figures.shuffled() }
+                do { try await Task.sleep(for: .seconds(max(1, 14 - Date().timeIntervalSince(began)))) } catch { return }
+                let shown = next ?? upcoming.removeLast()
+                withAnimation(.easeInOut(duration: 0.8)) { quote = shown }
+            }
+        }
     }
 }
 

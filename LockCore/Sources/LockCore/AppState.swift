@@ -168,7 +168,8 @@ public struct AppState: Codable, Sendable {
 
     /// Marks the current challenge done. Returns true when none are left.
     public mutating func completeStage(_ ids: [UUID], now: Date) throws -> Bool {
-        guard let first = ids.first, var r = request(first, now: now),
+        guard let first = ids.first, var r = runtime[first]?.request, // however long they took to tap Continue
+             
               ids.allSatisfy({ runtime[$0]?.request == r }), let stage = r.stages?.first else { throw LockError.notReady }
         if case .timer(let seconds) = stage, now < (r.stageStartedAt ?? r.startedAt) + TimeInterval(seconds) {
             throw LockError.notReady
@@ -176,7 +177,7 @@ public struct AppState: Codable, Sendable {
         r.stages?.removeFirst()
         r.stageStartedAt = now
         let done = r.stages?.isEmpty ?? true
-        if done { r.readyAt = min(r.readyAt, now) }
+        if done { r.readyAt = now }
         for id in ids { runtime[id]?.request = r }
         return done
     }

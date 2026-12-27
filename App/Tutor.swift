@@ -19,6 +19,8 @@ protocol Tutor {
     func lesson(_ next: LearnState.Assignment, avoiding: [String]) async throws -> Lesson
     func explain(_ request: String, lesson: Lesson) async throws -> String
     func judge(_ answer: String, lesson: Lesson) async throws -> Verdict
+    /// A new line, never a quote: a small model invents quotes people never said.
+    func line(inSpiritOf name: String, theme: String) async throws -> String
 }
 
 enum Tutors {
@@ -132,6 +134,14 @@ struct AppleTutor: Tutor {
         return try await session.respond(to: String(request.prefix(300))).content
     }
 
+    func line(inSpiritOf name: String, theme: String) async throws -> String {
+        let session = LanguageModelSession(instructions: """
+            Write one original, powerful, uplifting line of at most 18 words for someone resisting a distraction. \
+            Never quote a real person and never mention a name. Plain, strong words. Reply with the line only.
+            """)
+        return try await session.respond(to: "In the spirit of \(name): \(theme).", options: GenerationOptions(temperature: 1)).content
+    }
+
     /// Two separate graders have to agree, and the first has to point at the words that earned it.
     func judge(_ answer: String, lesson: Lesson) async throws -> Verdict {
         let rules = """
@@ -167,6 +177,7 @@ struct DemoTutor: Tutor {
                keyPoints: ["Air molecules scatter light", "Blue scatters more than red"])
     }
     func explain(_ request: String, lesson: Lesson) async throws -> String { "Think of blue light as a pinball and the air as bumpers." }
+    func line(inSpiritOf name: String, theme: String) async throws -> String { "Hold the line for one more minute and the day is yours." }
     func judge(_ answer: String, lesson: Lesson) async throws -> Verdict {
         let ok = answer.lowercased().contains("scatter")
         return Verdict(correct: ok, feedback: ok ? "Right: blue light is scattered the most." : lesson.takeaway)

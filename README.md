@@ -4,7 +4,7 @@ An iPhone app (iOS 17.4+) that locks apps, categories and websites with Apple's
 Screen Time API. Opening a lock means finishing a challenge you choose: wait, math, learn or move.
 
 - As many as 48 locks, each always on, after a daily time limit, or on a schedule
-- Wait: watch a timer
+- Wait: watch a timer, then tap Continue. Shows sourced quotes and lines the on-device AI writes in the spirit of historical figures
 - Math: typed answers; a mistake costs a point and a pause, and brings a new problem
 - Learn: Apple's on-device model teaches a topic, hides the lesson and grades your explanation
   (iOS 26 and Apple Intelligence). Plain code rejects short, copied, repeated or filler answers first

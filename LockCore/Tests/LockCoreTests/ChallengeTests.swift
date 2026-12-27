@@ -31,6 +31,27 @@ final class ChallengeTests: XCTestCase {
         XCTAssertTrue(try s.completeStage(ids, now: t + 150))
         for id in ids { XCTAssertNoThrow(try s.open(id, minutes: 5, intention: nil, now: t + 150, calendar: cal)) }
     }
+    func testFinishedTimerWaitsForContinue() throws {
+        var (s, ids) = try state([.timer(seconds: 30)])
+        try s.startWaits(ids, purpose: .open, now: t, calendar: cal)
+        XCTAssertThrowsError(try s.completeStage(ids, now: t + 29))
+        XCTAssertTrue(try s.completeStage(ids, now: t + 3600))
+        XCTAssertNoThrow(try s.open(ids[0], minutes: 5, intention: nil, now: t + 3600, calendar: cal))
+        try s.startWaits(ids, purpose: .open, now: t + 7200, calendar: cal)
+        s.cancelAllWaits(now: t + 7300)
+        XCTAssertThrowsError(try s.completeStage(ids, now: t + 7301), "leaving after it ends still cancels")
+    }
+    func testQuotesAreSourcedAndAILinesSaySo() {
+        XCTAssertGreaterThan(Quotes.real.count, 20)
+        XCTAssertEqual(Set(Quotes.real.map(\.text)).count, Quotes.real.count)
+        for q in Quotes.real { XCTAssertFalse(q.source?.isEmpty ?? true, q.text); XCTAssertFalse(q.credit.contains("AI")) }
+        let line = Quotes.aiLine(" \"March before the doubt wakes up.\"\n", spiritOf: "Napoleon Bonaparte")
+        XCTAssertEqual(line?.text, "March before the doubt wakes up.")
+        XCTAssertEqual(line?.credit, "Written by AI in the spirit of Napoleon Bonaparte")
+        XCTAssertNil(Quotes.aiLine("Sure!", spiritOf: "Seneca"))
+        XCTAssertNil(Quotes.aiLine("As Seneca once said, time is short", spiritOf: "Seneca"))
+        XCTAssertNil(Quotes.aiLine(String(repeating: "word ", count: 40), spiritOf: "Seneca"))
+    }
     func testLeavingLosesFinishedStages() throws {
         var (s, ids) = try state([.math(level: .easy, count: 1)])
         try s.startWaits(ids, purpose: .open, now: t, calendar: cal)

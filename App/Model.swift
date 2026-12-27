@@ -122,8 +122,8 @@ final class Model: ObservableObject {
     }
 
     /// Runs the moment a challenge is done. The last one opens the lock.
-    func finishStage(of id: UUID, minutes: Int, intention: String) async {
-        guard var wait, wait.id == id else { return }
+    func finishStage(_ index: Int, of id: UUID, minutes: Int, intention: String) async {
+        guard var wait, wait.id == id, wait.index == index else { return } // a double tap must not skip the next one
         if wait.practice {
             endWait()
             // A lesson has already shown its result.
