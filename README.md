@@ -15,6 +15,7 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - Editing or deleting a lock takes a 10-second wait, and each wait allows one change
 - Leaving the app or locking the phone cancels any challenge
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
+- Friends (optional): share daily opens, walk-aways and opens left, plus badges, courses and lessons, through a Game Center leaderboard
 - Breathing timer, optional intention and "walked away" count
 
 `LockCore` holds the rules and tests (`swift test --package-path LockCore`),

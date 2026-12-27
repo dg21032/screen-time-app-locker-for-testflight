@@ -42,6 +42,7 @@ targets:
     type: application
     sources: [App]
     dependencies: [{ target: Monitor }, { target: ShieldConfig }, { target: ShieldAction }]
+    entitlements: { properties: { com.apple.developer.game-center: true } } # added to the ones from Base
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_ID}

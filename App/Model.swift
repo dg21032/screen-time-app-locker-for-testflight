@@ -43,7 +43,8 @@ final class Model: ObservableObject {
     }
 
     private func reload() {
-        do { state = try Engine.file.read() } catch { alert("Your locks couldn't be read", error.localizedDescription) }
+        do { state = try Engine.file.read() } catch { return alert("Your locks couldn't be read", error.localizedDescription) }
+        Friends.shared.changed()
     }
 
     /// Also repairs anything a missed background callback left behind.
@@ -53,6 +54,7 @@ final class Model: ObservableObject {
         #endif
         reload()
         do { learn = try Engine.learning.read() } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
+        Friends.shared.resume()
         guard authorized else { return }
         Engine.clearNotifications()
         var route: Route?
@@ -96,6 +98,7 @@ final class Model: ObservableObject {
         do {
             let (state, result) = try Engine.learning.update { s in let r = change(&s); return (s, r) }
             learn = state
+            Friends.shared.changed()
             return result
         } catch {
             alert("Your lessons couldn't be saved", error.localizedDescription)

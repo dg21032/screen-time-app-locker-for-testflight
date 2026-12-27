@@ -86,7 +86,7 @@ struct LearnTab: View {
     private func tile(_ title: String, _ detail: String, _ icon: String, _ route: LearnRoute) -> some View {
         NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: 3) {
-                Image(systemName: icon).symbolVariant(.none).font(.title3).frame(height: 26).padding(.bottom, 12).accessibilityHidden(true)
+                Image(systemName: icon).font(.title3).foregroundStyle(Theme.sky).frame(height: 26).padding(.bottom, 12).accessibilityHidden(true)
                 Text(title).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.75)
                 Text(detail).font(.footnote).foregroundStyle(Theme.dim)
             }
@@ -381,8 +381,8 @@ private struct AchievementsPage: View {
                     let date = learn.earned[a]
                     HStack(spacing: 14) {
                         Image(systemName: a.icon).font(.title3).frame(width: 46, height: 46)
-                            .foregroundStyle(date != nil ? Theme.ink : Theme.dim)
-                            .background(date != nil ? Theme.text : Color.clear, in: Theme.shape)
+                            .foregroundStyle(date != nil ? Theme.text : Theme.dim)
+                            .background(date != nil ? Theme.blue : Color.clear, in: Theme.shape)
                             .overlay { if date == nil { Theme.shape.strokeBorder(Theme.line) } }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(a.title).fontWeight(.semibold)
@@ -412,6 +412,7 @@ private struct AchievementsPage: View {
 struct ScopePicker: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var scope: String
+    var heading = "Learn about"
     @State private var search = ""
 
     var body: some View {
@@ -439,7 +440,7 @@ struct ScopePicker: View {
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Theme.ink)
-        .navigationTitle("Learn about").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(heading).navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or type any topic")
     }
 

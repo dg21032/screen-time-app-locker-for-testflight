@@ -83,10 +83,11 @@ struct DemoView: View {
             }
         }
         .onAppear {
+            if screen.hasPrefix("friends") { Friends.shared.showSample() }
             if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn() }
             model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
                                "achievements": [.achievements], "achievements-end": [.achievements]][screen] ?? []
-            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "progress": .progress][screen] ?? .locks
+            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress][screen] ?? .locks
         }
     }
 

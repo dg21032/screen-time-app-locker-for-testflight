@@ -1,7 +1,7 @@
 import LockCore
 import SwiftUI
 
-enum AppTab: Hashable { case locks, learn, train, progress }
+enum AppTab: Hashable { case locks, learn, train, friends, progress }
 
 struct RootTabs: View {
     @EnvironmentObject private var model: Model
@@ -10,6 +10,7 @@ struct RootTabs: View {
             HomeView().tabItem { Label("Locks", systemImage: "lock.fill") }.tag(AppTab.locks)
             LearnTab().tabItem { Label("Learn", systemImage: "book.fill") }.tag(AppTab.learn)
             TrainTab().tabItem { Label("Train", systemImage: "figure.run") }.tag(AppTab.train)
+            FriendsTab().tabItem { Label("Friends", systemImage: "person.2.fill") }.tag(AppTab.friends)
             ProgressTab().tabItem { Label("Progress", systemImage: "chart.bar.fill") }.tag(AppTab.progress)
         }
     }
@@ -56,7 +57,8 @@ struct ProgressTab: View {
                     ForEach(state.locks) { lock in
                         let left = state.opensLeft(lock, now: now, calendar: .current)
                         VStack(spacing: 8) {
-                            HStack {
+                            HStack(spacing: 12) {
+                                LockIcon(lock: lock)
                                 Text(lock.name).fontWeight(.medium)
                                 Spacer()
                                 Text("\(left) of \(lock.opensPerDay)").monospacedDigit().foregroundStyle(Theme.dim)
@@ -67,21 +69,57 @@ struct ProgressTab: View {
                     }
                 }
             }
-            if !state.events.isEmpty {
-                Card("Recent") {
-                    ForEach(Array(state.events.sorted { $0.date > $1.date }.prefix(20).enumerated()), id: \.offset) { _, event in
-                        let name = state.locks.first { $0.id == event.lockID }?.name ?? "a deleted lock"
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(event.kind == .opened ? "Opened \(name)" : "Walked away from \(name)")
-                                if let why = event.intention { Text(why).font(.footnote).foregroundStyle(Theme.dim) }
-                            }
-                            Spacer()
-                            Text(event.date, format: .relative(presentation: .named)).font(.footnote).foregroundStyle(Theme.dim)
-                        }
+            if !state.events.isEmpty { RecentCard(events: state.events, locks: state.locks) }
+        }
+    }
+}
+
+/// What happened lately, by day.
+private struct RecentCard: View {
+    let events: [LogEvent], locks: [Lock]
+    @State private var showsAll = false
+
+    var body: some View {
+        let sorted = events.sorted { $0.date > $1.date }
+        let shown = Array(sorted.prefix(showsAll ? 50 : 6))
+        let days = Dictionary(grouping: shown) { Calendar.current.startOfDay(for: $0.date) }.sorted { $0.key > $1.key }
+        Card("Recent") {
+            ForEach(days, id: \.key) { day, list in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title(day)).font(.footnote).foregroundStyle(Theme.dim).padding(.bottom, 6)
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, event in
+                        if i > 0 { Line() }
+                        row(event)
                     }
                 }
             }
+            if sorted.count > 6 {
+                Button(showsAll ? "Show less" : "Show more") { showsAll.toggle() }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sky).frame(minHeight: 44)
+            }
         }
+    }
+
+    private func row(_ event: LogEvent) -> some View {
+        let lock = locks.first { $0.id == event.lockID }, opened = event.kind == .opened
+        return HStack(spacing: 12) {
+            LockIcon(lock: lock, limit: 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(lock?.name ?? "Deleted lock").fontWeight(.medium)
+                Text(opened ? "Opened for \(shortTime(event.minutes * 60))" : "Walked away")
+                    .font(.subheadline).foregroundStyle(opened ? Theme.dim : Theme.signal)
+                if let why = event.intention { Text(why).font(.subheadline).foregroundStyle(Theme.dim).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+            Text(event.date, format: .dateTime.hour().minute()).font(.subheadline).monospacedDigit().foregroundStyle(Theme.dim)
+        }
+        .padding(.vertical, 11)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func title(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
     }
 }

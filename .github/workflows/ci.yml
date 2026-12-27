@@ -30,7 +30,7 @@ jobs:
           xcrun simctl boot "$id" # starts up while the app builds
           # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
           one=(testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
+          two=(testPickingAnotherLessonStartsRightAway testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
           case ${{ matrix.part }} in
             1) flag=-only-testing; list=("${one[@]}") ;;
             2) flag=-only-testing; list=("${two[@]}") ;;
@@ -51,13 +51,15 @@ jobs:
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Check that the app keeps every entitlement
+        run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
       - name: Screenshots of every screen with sample data
         run: |
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor editor-end edit math train progress squats; do
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"

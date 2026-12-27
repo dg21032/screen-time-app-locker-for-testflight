@@ -138,11 +138,12 @@ private struct TimerStage: View {
     private var readyAt: Date { startedAt + TimeInterval(seconds) }
 
     @State private var finished = false
+    @State private var inhaling = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                TimelineView(.periodic(from: startedAt, by: 1)) { dial(now: $0.date) }
+                TimelineView(.periodic(from: startedAt, by: 1)) { breath(now: $0.date) }
                 if finished { NextButton(title: "Continue", action: done) }
                 QuoteCard()
                 if asksWhy {
@@ -164,52 +165,45 @@ private struct TimerStage: View {
         .sensoryFeedback(.success, trigger: finished)
     }
 
-    private func dial(now: Date) -> some View {
+    private func breath(now: Date) -> some View {
         let elapsed = max(0, now.timeIntervalSince(startedAt))
-        let inhaling = Int(elapsed) / 4 % 2 == 0
         return ZStack {
-            Dial(fraction: finished ? 1 : elapsed / Double(max(1, seconds)))
-            Circle().strokeBorder(Theme.line)
-                .padding(34)
-                .scaleEffect(reduceMotion || inhaling ? 1 : 0.8)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 4), value: inhaling)
-            VStack(spacing: 2) {
-                Text(finished ? "Done" : countdown(to: readyAt, now: now))
-                    .font(.system(size: 60, weight: .medium)).tracking(-2).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                    .foregroundStyle(finished ? Theme.signal : Theme.text)
-                if !finished { Text(inhaling ? "Breathe in" : "Breathe out").font(.subheadline).foregroundStyle(Theme.dim) }
+            // Each layer moves a little after the one inside it, like a slow swell.
+            ForEach(0..<4, id: \.self) { i in
+                Circle()
+                    .fill(RadialGradient(colors: [Theme.sky.opacity(0.10), Theme.blue.opacity(0.42 - Double(i) * 0.08)],
+                                         center: .center, startRadius: 0, endRadius: 150))
+                    .frame(width: 150 + CGFloat(i) * 46, height: 150 + CGFloat(i) * 46)
+                    .scaleEffect(reduceMotion ? 0.9 : inhaling ? 1 : 0.66)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: Self.breathSeconds).delay(Double(i) * 0.14), value: inhaling)
             }
-            .padding(.horizontal, 62)
-        }
-        .frame(width: 290, height: 290)
-    }
-}
-
-/// Marks around a circle that fill in as time passes. The bright one is now.
-private struct Dial: View {
-    let fraction: Double
-    private let count = 120
-
-    var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2), outer = min(size.width, size.height) / 2 - 1
-            let filled = Int(min(max(fraction, 0), 1) * Double(count))
-            for i in 0..<count {
-                let angle = Double(i) / Double(count) * 2 * Double.pi - Double.pi / 2
-                let length: CGFloat = i == filled || i % 10 == 0 ? 20 : 11
-                func point(_ radius: CGFloat) -> CGPoint {
-                    CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle)))
+            Circle().stroke(Theme.line, lineWidth: 2).padding(1)
+            Circle().trim(from: 0, to: finished ? 1 : min(1, elapsed / Double(max(1, seconds))))
+                .stroke(finished ? Theme.signal : Theme.sky, style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(1)
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 1), value: elapsed)
+            VStack(spacing: 4) {
+                if finished {
+                    Text("Done").font(.system(size: 44, weight: .medium)).tracking(-1).foregroundStyle(Theme.signal)
+                } else {
+                    Text(inhaling ? "Breathe in" : "Breathe out").font(.title2.weight(.medium))
+                        .id(inhaling).transition(.opacity)
+                        .animation(.easeInOut(duration: 0.8), value: inhaling)
+                    Text(countdown(to: readyAt, now: now)).font(.title3).monospacedDigit().foregroundStyle(Theme.text.opacity(0.8))
                 }
-                var mark = Path()
-                mark.move(to: point(outer - length))
-                mark.addLine(to: point(outer))
-                let color = filled == count || i == filled ? Theme.signal : i < filled ? Theme.text : Theme.line
-                context.stroke(mark, with: .color(color), lineWidth: i == filled ? 3 : 1.5)
             }
         }
-        .accessibilityHidden(true)
+        .frame(width: 310, height: 310)
+        .task {
+            // In for four seconds, out for four, until the time is up.
+            while !Task.isCancelled, !finished {
+                withAnimation(.easeInOut(duration: 0.8)) { inhaling.toggle() }
+                try? await Task.sleep(for: .seconds(Self.breathSeconds))
+            }
+        }
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: inhaling)
     }
+    private static let breathSeconds = 4.0
 }
 
 /// Real quotes, taking turns with new lines from the on-device AI when it's available.
@@ -336,6 +330,9 @@ private struct LearnStage: View {
     @State private var asking = ""
     @State private var replies: [String] = []
     @State private var thinking = false
+    /// Something else to learn, picked during the challenge.
+    @State private var chosen: String?
+    @State private var choosing = false
 
     var body: some View {
         if tutor == nil {
@@ -344,12 +341,19 @@ private struct LearnStage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ProgressDots(done: correct, total: count)
+                    if step != .judging { topicBar }
                     content
                 }
                 .padding(.horizontal, 16).padding(.vertical, 20)
             }
             .scrollDismissesKeyboard(.interactively)
             .task(id: round) { await load() }
+            .sheet(isPresented: $choosing) {
+                NavigationStack {
+                    ScopePicker(scope: Binding(get: { chosen ?? scope }, set: { chosen = $0; round += 1 }), heading: "Pick a lesson")
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } } }
+                }
+            }
             // A screenshot of the lesson would make the question pointless.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
                 if step == .lesson || step == .question { round += 1 }
@@ -384,6 +388,23 @@ private struct LearnStage: View {
         }
     }
 
+    /// What this lesson is about. Tap it to learn something else right away.
+    private var topicBar: some View {
+        let pick = Button { choosing = true } label: {
+            HStack(spacing: 8) {
+                Text(assignment.topic.isEmpty ? "Pick a lesson" : assignment.topic).fontWeight(.semibold).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.sky).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12).frame(minHeight: 44).field()
+        }
+        .buttonStyle(Press()).accessibilityIdentifier("pick lesson").accessibilityHint("Picks another lesson")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { pick; Spacer(minLength: 0); if step == .question, let lesson { changeButton(lesson) } }
+            VStack(alignment: .leading, spacing: 10) { pick; if step == .question, let lesson { changeButton(lesson) } }
+        }
+        .font(.subheadline)
+    }
+
     @ViewBuilder private func rewards(_ reward: LearnState.Reward) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("\(reward.points) points", systemImage: "plus")
@@ -400,7 +421,7 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func reading(_ lesson: Lesson) -> some View {
-        Text("\(assignment.topic), \(assignment.level.label)").font(.subheadline).foregroundStyle(Theme.dim)
+        Text(assignment.level.label).font(.subheadline).foregroundStyle(Theme.dim)
         Text(lesson.title).font(.title.weight(.semibold)).tracking(-0.6)
         Text(lesson.text).font(.title3).lineSpacing(5)
         ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
@@ -421,19 +442,12 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func answering(_ lesson: Lesson) -> some View {
-        let topic = Text(reviewing == nil ? assignment.topic : "From memory: \(assignment.topic)").foregroundStyle(Theme.dim)
-        // Up here so the keyboard never covers it.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { topic.lineLimit(1); Spacer(minLength: 0); changeButton(lesson) }
-            VStack(alignment: .leading, spacing: 10) { topic; changeButton(lesson) }
-        }
-        .font(.subheadline)
         Text(lesson.question).font(.title2.weight(.semibold)).tracking(-0.4)
         // One slot above the box, so a message never moves the button under the keyboard.
         if let hint {
             Text(hint).foregroundStyle(Theme.signal).accessibilityIdentifier("hint")
         } else {
-            Text("Use your own words. Any correct answer counts.").font(.footnote).opacity(0.8)
+            Text(reviewing == nil ? "Use your own words. Any correct answer counts." : "From an earlier lesson. Any correct answer counts.").font(.footnote).opacity(0.8)
         }
         TypedTextView(text: $answer)
             .frame(height: 88).padding(8)
@@ -455,13 +469,15 @@ private struct LearnStage: View {
     /// Stays on the same topic, so there's nothing new to read.
     private func changeQuestion(_ old: Lesson) async {
         guard step == .question else { return }
+        let current = round // they may pick another lesson meanwhile
         step = .loading
         asked.append(old.question)
         do {
-            guard let next = try await tutor?.newQuestion(assignment, lesson: old, avoiding: asked) else { return }
+            guard let next = try await tutor?.newQuestion(assignment, lesson: old, avoiding: asked), round == current else { return }
             lesson = next
             (answer, hint, hintIsFromTutor, usedSecondTry) = ("", nil, false, false)
         } catch {
+            guard round == current else { return }
             hintIsFromTutor = false
             hint = "Couldn't come up with another question. Try again, or answer this one."
         }
@@ -473,7 +489,8 @@ private struct LearnStage: View {
         usedSecondTry = false
         asked = []
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
-        if scope == Catalog.reviews || (!practice && round == 0), let old = model.learn.due(now: Date()).first {
+        let scope = chosen ?? self.scope
+        if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), let old = model.learn.due(now: Date()).first {
             assignment = .init(topic: old.topic, level: old.level)
             lesson = Lesson(title: old.title, text: old.lesson, question: old.question, takeaway: old.takeaway, keyPoints: old.keyPoints)
             reviewing = old.id

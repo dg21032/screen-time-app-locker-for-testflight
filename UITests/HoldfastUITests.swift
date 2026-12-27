@@ -189,7 +189,9 @@ final class HoldfastUITests: XCTestCase {
         app.buttons["Start at Advanced"].tap()
         XCTAssertTrue(app.staticTexts["Advanced"].waitForExistence(timeout: 5))
         app.buttons["Next lesson"].tap()
-        XCTAssertTrue(app.staticTexts["Coral reefs, Advanced"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["pick lesson"].label, "Coral reefs")
+        XCTAssertTrue(app.staticTexts["Advanced"].exists)
         app.buttons["Stop practising"].tap()
         XCTAssertTrue(app.navigationBars["Coral reefs"].waitForExistence(timeout: 5), "returns to the same page")
     }
@@ -203,7 +205,24 @@ final class HoldfastUITests: XCTestCase {
         if !search.waitForExistence(timeout: 3) { app.swipeDown() }
         search.tap(); search.typeText("Falconry")
         tapLabel("Start a lesson")
-        XCTAssertTrue(app.staticTexts["Falconry, Beginner"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
+    }
+    func testPickingAnotherLessonStartsRightAway() {
+        launch("-tutor"); open("Lesson")
+        XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
+        app.buttons["pick lesson"].tap()
+        XCTAssertTrue(app.navigationBars["Pick a lesson"].waitForExistence(timeout: 5))
+        let search = app.searchFields.firstMatch
+        search.tap(); search.typeText("Falconry")
+        tapLabel("Falconry")
+        XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["pick lesson"].label, "Falconry")
+        XCTAssertFalse(app.buttons["ready"].isEnabled, "the new lesson has to be read too")
+        app.buttons["Never mind"].tap()
+        expectNothingOpen()
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.staticTexts["Recent"].waitForExistence(timeout: 5))
     }
     func testMissingCameraOrAIMeansHardMathNotAFreePass() {
         launch()
@@ -222,6 +241,8 @@ final class HoldfastUITests: XCTestCase {
         launch()
         app.tabBars.buttons["Progress"].tap()
         XCTAssertTrue(app.staticTexts["Opens left today"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Friends"].tap()
+        XCTAssertTrue(app.buttons["Connect Game Center"].waitForExistence(timeout: 5), "nothing is shared until you ask")
         app.tabBars.buttons["Train"].tap()
         app.buttons["5 problems"].tap()
         XCTAssertTrue(app.buttons["Stop practising"].waitForExistence(timeout: 5))

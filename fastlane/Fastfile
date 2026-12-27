@@ -24,7 +24,7 @@ platform :ios do
                Spaceship::ConnectAPI::BundleId.create(name: "Holdfast #{app_id.delete_prefix(id).delete('.')}".strip, platform: "IOS", identifier: app_id)
       ENV["TEAM_ID"] = bundle.seed_id
       enabled = bundle.get_capabilities.map(&:capability_type)
-      %w[APP_GROUPS FAMILY_CONTROLS].each do |capability|
+      (%w[APP_GROUPS FAMILY_CONTROLS] + (app_id == id ? %w[GAME_CENTER] : [])).each do |capability|
         next if enabled.include?(capability)
         begin
           bundle.create_capability(capability)
@@ -56,6 +56,7 @@ platform :ios do
     missing = ids.flat_map do |app_id|
       profile = File.binread(ENV.fetch("sigh_#{app_id}_appstore_profile-path"))
       [("#{app_id}: Family Controls (Distribution)" unless profile.include?("com.apple.developer.family-controls")),
+       ("#{app_id}: Game Center" if app_id == id && !profile.include?("com.apple.developer.game-center")),
        ("#{app_id}: App Group group.#{id}" unless profile.include?("<string>group.#{id}</string>"))].compact
     end
     UI.user_error!("Still needed in the Apple developer portal:\n#{missing.join("\n")}") unless missing.empty?
@@ -68,6 +69,72 @@ platform :ios do
       xcargs: "CURRENT_PROJECT_VERSION=#{ENV.fetch('GITHUB_RUN_NUMBER')}"
     )
     upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+
+  desc "Create the Game Center leaderboard that friends' numbers travel on. Safe to run again."
+  lane :game_center do
+    require "json"
+    require "net/http"
+    token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV.fetch("ASC_KEY_ID").strip, issuer_id: ENV.fetch("ASC_ISSUER_ID").strip, key: ENV.fetch("ASC_KEY_P8").strip + "\n"
+    )
+    call = lambda do |method, path, body = nil|
+      uri = URI("https://api.appstoreconnect.apple.com/#{path}")
+      request = Net::HTTP.const_get(method).new(uri, "Authorization" => "Bearer #{token.text}", "Content-Type" => "application/json")
+      request.body = JSON.generate(data: body[:data], **body.slice(:included)) if body
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+      json = response.body.to_s.empty? ? {} : JSON.parse(response.body)
+      UI.message("#{method} #{path.split('?').first} #{response.code}")
+      (json["errors"] || []).each { |e| UI.important("  #{e['code']}: #{e['detail']} #{e['source']}") }
+      [response.code.to_i, json]
+    end
+    must = lambda do |result|
+      UI.user_error!("App Store Connect refused that.") unless result[0].between?(200, 299)
+      result[1]
+    end
+    link = ->(type, target) { { data: { type: type, id: target } } }
+
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    code, found = call.("Get", "v1/apps/#{app}/gameCenterDetail")
+    detail = code == 200 && found["data"] ? found["data"]["id"] : nil
+    detail ||= must.(call.("Post", "v1/gameCenterDetails", { data: { type: "gameCenterDetails", relationships: { app: link.("apps", app) } } }))["data"]["id"]
+
+    board_id = "#{id}.points"
+    boards = must.(call.("Get", "v1/gameCenterDetails/#{detail}/gameCenterLeaderboardsV2?limit=50"))["data"]
+    board = boards.find { |b| b["attributes"]["vendorIdentifier"] == board_id }
+    board ||= must.(call.("Post", "v2/gameCenterLeaderboards", {
+      data: {
+        type: "gameCenterLeaderboards",
+        attributes: { referenceName: "Learning points", vendorIdentifier: board_id, defaultFormatter: "INTEGER",
+                      submissionType: "MOST_RECENT_SCORE", scoreSortType: "DESC" },
+        relationships: { gameCenterDetail: link.("gameCenterDetails", detail),
+                         versions: { data: [{ type: "gameCenterLeaderboardVersions", id: "${first}" }] } }
+      },
+      included: [{ type: "gameCenterLeaderboardVersions", id: "${first}" }]
+    }))["data"]
+    version = must.(call.("Get", "v2/gameCenterLeaderboards/#{board['id']}/versions"))["data"].first["id"]
+    names = must.(call.("Get", "v2/gameCenterLeaderboardVersions/#{version}/localizations"))["data"]
+    if names.empty?
+      must.(call.("Post", "v2/gameCenterLeaderboardLocalizations", { data: {
+        type: "gameCenterLeaderboardLocalizations", attributes: { locale: "en-US", name: "Learning points" },
+        relationships: { version: link.("gameCenterLeaderboardVersions", version) }
+      } }))
+    end
+
+    # Game Center is switched on for each app version.
+    release = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?filter[platform]=IOS&limit=1"))["data"].first
+    if release
+      code, on = call.("Get", "v1/appStoreVersions/#{release['id']}/gameCenterAppVersion")
+      state = code == 200 ? on["data"] : nil
+      state ||= must.(call.("Post", "v1/gameCenterAppVersions", { data: {
+        type: "gameCenterAppVersions", relationships: { appStoreVersion: link.("appStoreVersions", release["id"]) }
+      } }))["data"]
+      unless state.dig("attributes", "enabled")
+        must.(call.("Patch", "v1/gameCenterAppVersions/#{state['id']}", { data: { type: "gameCenterAppVersions", id: state["id"], attributes: { enabled: true } } }))
+      end
+    end
+    UI.success("Game Center is ready: #{board_id}")
   end
 
   desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."

@@ -45,9 +45,10 @@ private struct LockCard: View {
         Card {
             NavigationLink(value: lock.id) {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(spacing: 12) {
+                        LockIcon(lock: lock)
                         Text(lock.name).font(.title2.weight(.semibold)).tracking(-0.4)
-                        Spacer()
+                        Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.dim)
                     }
                     if case .unlocked(let until) = status {
@@ -71,7 +72,6 @@ private struct LockCard: View {
             }
             .buttonStyle(Press())
             .accessibilityLabel("\(lock.name), \(spoken(status, left))")
-            AppIcons(selection: lock.activitySelection)
             OpenButton(lock: lock, status: status, now: now)
         }
     }
@@ -126,14 +126,17 @@ struct TodayCard: View {
         let walked = state.events.filter { $0.kind == .resisted && Calendar.current.isDate($0.date, inSameDayAs: now) }.count
         Card("Today") {
             Matrix(columns: 3) {
-                stat(state.opensToday(now: now, calendar: .current), "Opened")
-                stat(walked, "Walked away")
-                stat(state.locks.reduce(0) { $0 + state.opensLeft($1, now: now, calendar: .current) }, "Opens left")
+                StatCell(value: state.opensToday(now: now, calendar: .current), label: "Opened")
+                StatCell(value: walked, label: "Walked away")
+                StatCell(value: state.locks.filter(\.enabled).reduce(0) { $0 + state.opensLeft($1, now: now, calendar: .current) }, label: "Opens left")
             }
         }
     }
+}
 
-    private func stat(_ value: Int, _ label: String) -> some View {
+struct StatCell: View {
+    let value: Int, label: String
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(value)").font(.system(size: 44, weight: .medium)).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.5)
             Text(label).font(.footnote).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
