@@ -25,6 +25,10 @@ enum Engine {
         return dir
     }()
     static let file = StateFile(directory: directory)
+    /// App only. Kept apart so the extensions never load it.
+    static let learning = JSONFile(directory: directory, name: "learning") {
+        LearnState(earlier: try file.read().learned, now: Date(), calendar: calendar)
+    }
 
     // MARK: Shields
 

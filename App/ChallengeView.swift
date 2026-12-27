@@ -68,7 +68,7 @@ struct ChallengeView: View {
         case .timer(let seconds):
             TimerStage(startedAt: wait.startedAt, seconds: seconds, intention: $intention, asksWhy: wait.purpose == .open, done: finish)
         case .math(let level, let count): MathStage(level: level, count: count, done: finish)
-        case .learn(let topic, let count): LearnStage(topic: topic, count: count, swap: swap, done: finish)
+        case .learn(let topic, let count): LearnStage(scope: topic, count: count, practice: wait.practice, swap: swap, done: finish)
         case .move(.steps, let count): StepsStage(goal: count, swap: swap, done: finish)
         case .move(let kind, let count): RepsStage(kind: kind, goal: count, swap: swap, done: finish)
         }
@@ -240,14 +240,19 @@ private struct MathStage: View {
 private struct LearnStage: View {
     private enum Step: Equatable { case loading, lesson, question, judging, result(Verdict), failed }
     @EnvironmentObject private var model: Model
-    let topic: String
+    let scope: String
     let count: Int
+    let practice: Bool
     let swap: () -> Void
     let done: () -> Void
 
     @State private var tutor = Tutors.make()
     @State private var step = Step.loading
     @State private var lesson: Lesson?
+    @State private var assignment = LearnState.Assignment(topic: "", level: .beginner)
+    /// Set when recalling an earlier lesson instead of reading a new one.
+    @State private var reviewing: UUID?
+    @State private var reward: LearnState.Reward?
     @State private var round = 0
     @State private var correct = 0
     @State private var canContinueAt = Date()
@@ -281,7 +286,7 @@ private struct LearnStage: View {
 
     @ViewBuilder private var content: some View {
         switch step {
-        case .loading: busy("Preparing a lesson about \(topic)")
+        case .loading: busy("Preparing a lesson about \(assignment.topic)")
         case .judging: busy("Checking your answer")
         case .failed:
             SwapOffer(reason: "The on-device AI couldn't do that. It may not teach some topics.", swap: swap)
@@ -292,10 +297,29 @@ private struct LearnStage: View {
             Label(verdict.correct ? "Correct" : "Not quite", systemImage: verdict.correct ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
                 .font(.title2.bold())
             Text(verdict.feedback).font(.title3)
+            if !verdict.correct, reviewing != nil, let lesson {
+                Text("Here's the lesson again. It will come back tomorrow.").font(.subheadline).opacity(0.85)
+                Text(lesson.text).lineSpacing(4)
+            }
+            if let reward { rewards(reward) }
             NextButton(title: verdict.correct ? (correct >= count ? "Finish" : "Next lesson") : "Try a new lesson") {
                 if correct >= count { done() } else { round += 1 }
             }
+            if practice, correct >= count {
+                Button("Keep learning") { round += 1 }.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+            }
         }
+    }
+
+    @ViewBuilder private func rewards(_ reward: LearnState.Reward) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("\(reward.points) points", systemImage: "plus.circle.fill")
+            if let level = reward.finishedLevel { Label("\(level.label) finished in \(assignment.topic)", systemImage: "arrow.up.circle.fill") }
+            ForEach(reward.achievements, id: \.self) { Label("New badge: \($0.title)", systemImage: $0.icon) }
+        }
+        .font(.headline).foregroundStyle(Theme.amber)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func busy(_ text: String) -> some View {
@@ -304,6 +328,7 @@ private struct LearnStage: View {
     }
 
     @ViewBuilder private func reading(_ lesson: Lesson) -> some View {
+        Text("\(assignment.topic), \(assignment.level.label)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
         Text(lesson.title).font(.title2.bold())
         Text(lesson.text).font(.title3).lineSpacing(4)
         ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
@@ -325,9 +350,13 @@ private struct LearnStage: View {
                 .disabled(left > 0).accessibilityIdentifier("ready")
         }
         Text("You'll get a question about this from memory.").font(.footnote).opacity(0.8)
+        Button("This seems wrong. Give me another lesson") { round += 1 }.font(.subheadline).frame(minHeight: 44)
     }
 
     @ViewBuilder private func asked(_ lesson: Lesson) -> some View {
+        if reviewing != nil {
+            Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
+        }
         Text(lesson.question).font(.title3.bold())
         TypedTextView(text: $answer)
             .frame(minHeight: 110).padding(8)
@@ -338,9 +367,18 @@ private struct LearnStage: View {
     }
 
     private func load() async {
-        (step, answer, hint, replies, asking) = (.loading, "", nil, [], "")
+        (step, answer, hint, replies, asking, reviewing, reward) = (.loading, "", nil, [], "", nil, nil)
+        // A lock starts with one review if any is due, and the reviews scope goes through all of them.
+        if scope == Catalog.reviews || (!practice && round == 0), let old = model.learn.due(now: Date()).first {
+            assignment = .init(topic: old.topic, level: old.level)
+            lesson = Lesson(title: old.title, text: old.lesson, question: old.question, takeaway: old.takeaway, keyPoints: old.keyPoints)
+            reviewing = old.id
+            step = .question
+            return
+        }
+        assignment = model.learn.next(in: scope)
         do {
-            guard let next = try await tutor?.lesson(topic: topic, avoiding: titles + model.state.learned.filter { $0.topic == topic }.map(\.title)) else { return }
+            guard let next = try await tutor?.lesson(assignment, avoiding: titles + model.learn.taught(assignment.topic)) else { return }
             lesson = next
             titles.insert(next.title, at: 0)
             canContinueAt = Date() + max(10, Double(AnswerCheck.words(next.text).count) / 5)
@@ -378,7 +416,16 @@ private struct LearnStage: View {
             earlier.append(given)
             if verdict.correct {
                 correct += 1
-                model.learned(Learned(date: Date(), topic: topic, title: lesson.title, takeaway: lesson.takeaway))
+            }
+            let now = Date()
+            if let id = reviewing {
+                reward = model.learning { $0.review(id, remembered: verdict.correct, now: now, calendar: .current) } ?? nil
+            } else if verdict.correct {
+                let entry = LearnEntry(date: now, topic: assignment.topic, level: assignment.level, title: lesson.title, lesson: lesson.text,
+                                       question: lesson.question, takeaway: lesson.takeaway, answer: given, keyPoints: lesson.keyPoints)
+                reward = model.learning { $0.record(entry, now: now, calendar: .current) }
+            } else {
+                model.learning { $0.recordMiss() }
             }
             step = .result(verdict)
         } catch {

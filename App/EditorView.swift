@@ -60,7 +60,7 @@ struct EditorView: View {
         default: break
         }
         var way = Way.timer, wait = lock?.waitSeconds ?? 60, level = MathLevel.medium, problems = 5
-        var topic = "", questions = 3, move = MoveKind.squats, reps = 10
+        var topic = Catalog.current, questions = 3, move = MoveKind.squats, reps = 10
         switch lock?.challenge {
         case .timer(let s): wait = s
         case .math(let l, let n): way = .math; level = l; problems = n
@@ -227,8 +227,9 @@ struct EditorView: View {
             Picker("Level", selection: $level) { ForEach(MathLevel.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
             Stepper("\(problems) correct answers", value: $problems, in: 1...50)
         case .learn:
-            TextField("Topic, such as Space", text: $topic)
-            TopicIdeas(topic: $topic)
+            NavigationLink { ScopePicker(scope: $topic) } label: {
+                LabeledContent("Topic", value: topic == Catalog.current ? "Current course" : topic == Catalog.reviews ? "Reviews" : topic)
+            }
             Stepper("\(questions) correct answers", value: $questions, in: 1...20)
         case .move:
             Picker("Exercise", selection: $move) {

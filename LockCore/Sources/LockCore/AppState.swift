@@ -197,11 +197,8 @@ public struct AppState: Codable, Sendable {
         return done
     }
 
+    /// Lessons saved by the first build that had them. New ones go in `LearnState`.
     public var learned: [Learned] { learnedLog ?? [] }
-
-    public mutating func addLearned(_ item: Learned) {
-        learnedLog = Array(([item] + learned).prefix(200))
-    }
 
     /// Walking away from an open counts as a win; backing out of an edit doesn't.
     public mutating func cancelWait(_ id: UUID, now: Date) {

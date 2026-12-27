@@ -108,10 +108,48 @@ final class HoldfastUITests: XCTestCase {
         startQuestion()
         answer("Tiny gas particles scatter blue much more strongly than they do red")
         XCTAssertTrue(app.staticTexts["Correct"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["New badge: First step"].exists)
         app.buttons["Finish"].tap()
         expectOpened("Lesson")
         app.tabBars.buttons["Learn"].tap()
-        XCTAssertTrue(app.staticTexts["Why the sky is blue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["10 points"].waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Notebook'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Why the sky is blue'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Tiny gas particles scatter blue much more strongly than they do red"].waitForExistence(timeout: 5), "keeps your own words")
+        app.buttons["Star"].tap()
+        XCTAssertTrue(app.buttons["Unstar"].waitForExistence(timeout: 5))
+    }
+    func tapLabel(_ text: String, _ line: UInt = #line) {
+        let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        for _ in 0..<6 where !(button.exists && button.isHittable) { app.swipeUp() }
+        XCTAssertTrue(button.exists, app.debugDescription, line: line)
+        button.tap()
+    }
+    func testBrowsingCoursesAndChoosingALevel() {
+        launch("-tutor")
+        app.tabBars.buttons["Learn"].tap()
+        XCTAssertTrue(app.staticTexts["Newcomer"].waitForExistence(timeout: 5))
+        tapLabel("Nature"); tapLabel("Oceans"); tapLabel("Coral reefs")
+        XCTAssertTrue(app.navigationBars["Coral reefs"].waitForExistence(timeout: 5))
+        app.buttons["I already know the basics"].tap()
+        app.buttons["Start at Advanced"].tap()
+        XCTAssertTrue(app.staticTexts["Advanced"].waitForExistence(timeout: 5))
+        app.buttons["Next lesson"].tap()
+        XCTAssertTrue(app.staticTexts["Coral reefs, Advanced"].waitForExistence(timeout: 10))
+        app.buttons["Stop practising"].tap()
+        XCTAssertTrue(app.navigationBars["Coral reefs"].waitForExistence(timeout: 5), "returns to the same page")
+    }
+    func testSearchTeachesAnyTopicAndBadgesOpen() {
+        launch("-tutor")
+        app.tabBars.buttons["Learn"].tap()
+        tapLabel("Achievements")
+        XCTAssertTrue(app.staticTexts["Ranks"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 3) { app.swipeDown() }
+        search.tap(); search.typeText("Falconry")
+        tapLabel("Start a lesson")
+        XCTAssertTrue(app.staticTexts["Falconry, Beginner"].waitForExistence(timeout: 10))
     }
     func testMissingCameraOrAIMeansHardMathNotAFreePass() {
         launch()
@@ -147,6 +185,11 @@ final class HoldfastUITests: XCTestCase {
             app.buttons["way \(way)"].tap()
             XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5), way)
         }
+        app.buttons["way Learn"].tap()
+        tapLabel("Current course")
+        XCTAssertTrue(app.navigationBars["Learn about"].waitForExistence(timeout: 5))
+        app.buttons["Everything in Science"].tap()
+        XCTAssertTrue(app.staticTexts["Science"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing chosen to lock yet")
     }
 }

@@ -29,6 +29,8 @@ final class Model: ObservableObject {
     @Published private(set) var alertTitle = ""
     @Published var path: [UUID] = []
     @Published var tab = AppTab.locks
+    @Published var learn = LearnState()
+    @Published var learnPath: [LearnRoute] = []
 
     func attempt(_ action: () throws -> Void) {
         do { try action() } catch { alert("Something went wrong", error.localizedDescription) }
@@ -50,6 +52,7 @@ final class Model: ObservableObject {
         if Demo.screen != nil, !Demo.isLive { return }
         #endif
         reload()
+        do { learn = try Engine.learning.read() } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
         guard authorized else { return }
         Engine.clearNotifications()
         var route: Route?
@@ -88,8 +91,16 @@ final class Model: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
-    func learned(_ item: Learned) {
-        attempt { try Engine.file.update { $0.addLearned(item) } }
+    @discardableResult
+    func learning<T>(_ change: (inout LearnState) -> T) -> T? {
+        do {
+            let (state, result) = try Engine.learning.update { s in let r = change(&s); return (s, r) }
+            learn = state
+            return result
+        } catch {
+            alert("Your lessons couldn't be saved", error.localizedDescription)
+            return nil
+        }
     }
 
     private func endWait() {
@@ -115,6 +126,8 @@ final class Model: ObservableObject {
         guard var wait, wait.id == id else { return }
         if wait.practice {
             endWait()
+            // A lesson has already shown its result.
+            if case .learn = wait.stages.first { return }
             alert("Well done", "You finished the challenge.")
             return
         }

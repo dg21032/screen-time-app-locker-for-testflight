@@ -24,6 +24,26 @@ enum Demo {
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
     }
 
+    static func learn() -> LearnState {
+        let now = Date()
+        var s = LearnState()
+        let past: [(String, String, String)] = [
+            ("Coffee", "Why coffee keeps you awake", "Caffeine blocks the brain signal that builds up sleepiness."),
+            ("Black holes", "What an event horizon is", "Past the event horizon, not even light can get back out."),
+            ("Color and light", "Why the sky is blue", "Air scatters short blue wavelengths much more than long red ones."),
+            ("The Moon", "Why we see one side", "The Moon turns once per orbit, so the same side always faces us."),
+            ("The Sun", "How the Sun shines", "Hydrogen fuses into helium in the core and releases energy."),
+            ("The Moon", "Where craters come from", "With no air or rain, impact marks stay for billions of years."),
+            ("Mars", "Why Mars is red", "Iron in the soil has rusted.")]
+        for (i, p) in past.enumerated() {
+            let date = now - Double(past.count - 1 - i) * 86400 - 60
+            _ = s.record(LearnEntry(date: date, topic: p.0, level: s.level(p.0), title: p.1, lesson: p.2 + " " + p.2, question: "How does it work?",
+                                    takeaway: p.2, answer: "In my own words, " + p.2.lowercased(), keyPoints: [p.2]), now: date, calendar: .current)
+        }
+        s.setStarred(s.entries[1].id, true)
+        return s
+    }
+
     static func state() -> AppState {
         let now = Date(), calendar = Calendar.current
         var s = AppState(startedAt: now - 4 * 86400)
@@ -35,7 +55,6 @@ enum Demo {
         s.cancelWait(social.id, now: now - 1790)
         _ = try? s.startWait(video.id, purpose: .open, now: now - 90, calendar: calendar)
         _ = try? s.completeStage([video.id], now: now - 50)
-        s.addLearned(Learned(date: now - 86400, topic: "Space", title: "Why the sky is blue", takeaway: "Air scatters short blue wavelengths much more than long red ones."))
         _ = try? s.open(video.id, minutes: 10, intention: nil, now: now - 50, calendar: calendar)
         return s
     }
@@ -59,8 +78,10 @@ struct DemoView: View {
             }
         }
         .onAppear {
-            if screen != "empty" { model.state = Demo.state() }
-            model.tab = ["learn": .learn, "train": .train, "progress": .progress][screen] ?? .locks
+            if screen != "empty" { model.state = Demo.state(); model.learn = Demo.learn() }
+            model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
+                               "achievements": [.achievements]][screen] ?? []
+            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "train": .train, "progress": .progress][screen] ?? .locks
         }
     }
 

@@ -15,7 +15,7 @@ jobs:
     name: tap-${{ matrix.part }}
     runs-on: macos-26
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
     steps:
       - uses: actions/checkout@v4
@@ -25,12 +25,16 @@ jobs:
         run: |
           id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] ' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
-          # Part 1 runs these and part 2 runs everything else, so a new test can't be missed.
-          flag=$([ ${{ matrix.part }} = 1 ] && echo -only-testing || echo -skip-testing)
+          # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
+          one=(testLearningRejectsNonsenseAndThenOpens testMissingCameraOrAIMeansHardMathNotAFreePass)
+          two=(testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
+          case ${{ matrix.part }} in
+            1) flag=-only-testing; list=("${one[@]}") ;;
+            2) flag=-only-testing; list=("${two[@]}") ;;
+            3) flag=-skip-testing; list=("${one[@]}" "${two[@]}") ;;
+          esac
           tests=()
-          for t in testLearningRejectsNonsenseAndThenOpens testMissingCameraOrAIMeansHardMathNotAFreePass testEditorOffersEveryChallenge; do
-            tests+=("$flag:HoldfastUITests/HoldfastUITests/$t")
-          done
+          for t in "${list[@]}"; do tests+=("$flag:HoldfastUITests/HoldfastUITests/$t"); done
           xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
             -destination "id=$id" "${tests[@]}" CODE_SIGNING_ALLOWED=NO
   build:
@@ -50,16 +54,18 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
-          for screen in welcome empty home lock editor wait math learn train progress squats; do
+          for screen in welcome empty home lock editor wait math train progress squats; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
-          xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo lesson -tutor
-          sleep 5
-          xcrun simctl io "$id" screenshot shots/lesson.png
+          for screen in lesson learn category course topic notebook achievements; do
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
+            sleep 4
+            xcrun simctl io "$id" screenshot "shots/$screen.png"
+          done
           xcrun simctl ui "$id" appearance dark
-          for screen in home editor; do
+          for screen in home editor learn achievements; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
             xcrun simctl io "$id" screenshot "shots/$screen-dark.png"

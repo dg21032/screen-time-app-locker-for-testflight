@@ -54,13 +54,6 @@ final class ChallengeTests: XCTestCase {
         let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","selection":"","rule":{"always":{}},"waitSeconds":45,"maxSessionMinutes":5,"enabled":true}"#
         XCTAssertEqual(try JSONDecoder().decode(Lock.self, from: Data(old.utf8)).challenge, .timer(seconds: 45))
     }
-    func testLearnedLogSurvivesSavingAndIsCapped() throws {
-        var s = AppState(startedAt: t)
-        for i in 0..<250 { s.addLearned(Learned(date: t, topic: "x", title: "\(i)", takeaway: "")) }
-        let back = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(s))
-        XCTAssertEqual(back.learned.count, 200); XCTAssertEqual(back.learned[0].title, "249")
-    }
-
     // MARK: Math
 
     /// Works the answer out from the text alone, the way a person would.
