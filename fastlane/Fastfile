@@ -208,6 +208,19 @@ platform :ios do
     UI.success("TestFlight is ready for the owner to submit.")
   end
 
+  desc "Say where the newest builds are in TestFlight review. Changes nothing."
+  lane :review_status do
+    call, must, = app_store_connect
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    must.(call.("Get", "v1/builds?filter[app]=#{app}&sort=-uploadedDate&limit=3"))["data"].each do |build|
+      state = must.(call.("Get", "v1/builds/#{build['id']}/buildBetaDetail"))["data"]["attributes"]
+      code, review = call.("Get", "v1/builds/#{build['id']}/betaAppReviewSubmission")
+      review = code == 200 && review["data"] ? review["data"]["attributes"] : {}
+      UI.success("Build #{build['attributes']['version']}: external #{state['externalBuildState']}, review #{review['betaReviewState'] || 'none'}, submitted #{review['submittedDate'] || 'never'}")
+    end
+  end
+
   desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."
   lane :dev do
     udids = File.readlines("../devices.txt", chomp: true).map(&:strip).reject { |l| l.empty? || l.start_with?("#") }

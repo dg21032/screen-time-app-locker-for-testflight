@@ -2,7 +2,7 @@ name: App Store Connect setup
 # Only talks to App Store Connect, so it needs no Mac. By hand only, and safe to run again.
 on:
   workflow_dispatch:
-    inputs: { lane: { type: choice, options: [public_beta, game_center], required: true } }
+    inputs: { lane: { type: choice, options: [review_status, public_beta, game_center], required: true } }
 permissions: { contents: read }
 jobs:
   setup:
