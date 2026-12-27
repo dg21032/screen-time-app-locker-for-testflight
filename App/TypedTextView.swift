@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 /// A text box you have to type (or dictate) into: no pasting, dropping or AI writing tools.
+/// `text` only fills it in at the start. Writing back later would cut off dictation and autocorrect.
 struct TypedTextView: UIViewRepresentable {
     @Binding var text: String
     var limit = 600
@@ -18,6 +19,7 @@ struct TypedTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> NoPasteView {
         let view = NoPasteView()
+        view.text = text
         view.delegate = context.coordinator
         view.textDropInteraction.map(view.removeInteraction)
         view.inlinePredictionType = .no
@@ -32,7 +34,7 @@ struct TypedTextView: UIViewRepresentable {
         view.becomeFirstResponder()
         return view
     }
-    func updateUIView(_ view: NoPasteView, context: Context) { if view.text != text { view.text = text } }
+    func updateUIView(_ view: NoPasteView, context: Context) {}
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     final class Coordinator: NSObject, UITextViewDelegate {

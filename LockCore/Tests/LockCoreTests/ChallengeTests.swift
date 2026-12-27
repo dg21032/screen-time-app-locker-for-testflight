@@ -140,6 +140,16 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(check(good + " always", [good]), .repeated)
         XCTAssertNil(check("Sugar gets built using energy from the sun plus water and air", [good]))
     }
+    func testWordsLeftMatchesTheTooShortRule() {
+        for (text, left) in [("", 5), ("blue light", 3), ("  blue,  light... ", 3), ("blue light gets thrown around", 0), ("one two three four five six", 0)] {
+            XCTAssertEqual(AnswerCheck.wordsLeft(text), left, text)
+            XCTAssertEqual(check(text) == .tooShort, left > 0, text)
+        }
+    }
+    func testAnswerIsAcceptedAfterAShortOne() {
+        XCTAssertEqual(check("blue light"), .tooShort)
+        XCTAssertNil(check("blue light gets thrown around by the air"))
+    }
     func testShortAndPartlyBorrowedAnswersAreFine() {
         XCTAssertNil(check("Because leaves bounce green light back"))
         XCTAssertNil(check("Chlorophyll in their leaves absorbs sunlight, mostly the other colours, and whatever is left over bounces back toward us as green"))

@@ -1,7 +1,5 @@
 name: CI
-on:
-  push: { branches: [main] }
-  pull_request:
+on: workflow_dispatch # by hand only: Mac runners use up paid minutes, so test on Linux first
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
   rules:
@@ -71,7 +69,6 @@ jobs:
             xcrun simctl io "$id" screenshot "shots/$screen-dark.png"
           done
       - name: Save screenshots to their own branch
-        if: github.event_name == 'push'
         run: |
           sips -Z 1400 shots/*.png >/dev/null
           git config user.name github-actions

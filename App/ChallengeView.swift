@@ -299,6 +299,7 @@ private struct LearnStage: View {
     @State private var canContinueAt = Date()
     @State private var answer = ""
     @State private var hint: String?
+    @State private var hintIsFromTutor = false
     @State private var usedSecondTry = false
     @State private var earlier: [String] = []
     @State private var titles: [String] = []
@@ -400,12 +401,20 @@ private struct LearnStage: View {
             Label("From memory: \(assignment.topic)", systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
         }
         Text(lesson.question).font(.title3.bold())
+        // One slot above the box, so a message never moves the button under the keyboard.
+        if let hint {
+            Text(hint).foregroundStyle(Theme.amber).accessibilityIdentifier("hint")
+        } else {
+            Text("Use your own words. Any correct answer counts, even if it wasn't in the lesson.").font(.footnote).opacity(0.8)
+        }
         TypedTextView(text: $answer)
-            .frame(minHeight: 110).padding(8)
+            .frame(height: 110).padding(8)
             .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        if let hint { Text(hint).foregroundStyle(Theme.amber).accessibilityIdentifier("hint") }
-        NextButton(title: "Check my answer") { Task { await judge(lesson) } }.accessibilityIdentifier("submit")
-        Text("Use your own words. Any correct answer counts, even if it wasn't in the lesson.").font(.footnote).opacity(0.8)
+            // A rejection is about the old text. A tutor's hint is still useful while typing.
+            .onChange(of: answer) { if !hintIsFromTutor { hint = nil } }
+        let left = AnswerCheck.wordsLeft(answer)
+        NextButton(title: left > 0 ? "\(left) more word\(left == 1 ? "" : "s")" : "Check my answer") { Task { await judge(lesson) } }
+            .disabled(left > 0).accessibilityIdentifier("submit")
     }
 
     private func load() async {
@@ -444,6 +453,7 @@ private struct LearnStage: View {
         guard step == .question else { return }
         if let problem = AnswerCheck.problem(with: answer, lesson: ([lesson.text, lesson.takeaway] + replies).joined(separator: "\n"),
                                              question: lesson.question, earlier: earlier) {
+            hintIsFromTutor = false
             hint = switch problem {
             case .tooShort: "Say a bit more. Use at least \(AnswerCheck.minimumWords) words."
             case .repetitive: "That repeats itself. Explain the idea in a full sentence."
@@ -458,6 +468,7 @@ private struct LearnStage: View {
             guard let verdict = try await tutor?.judge(given, lesson: lesson) else { return }
             if verdict.outcome == .partly, !usedSecondTry {
                 usedSecondTry = true
+                hintIsFromTutor = true
                 hint = "Almost. \(verdict.feedback)"
                 step = .question
                 return
@@ -478,6 +489,7 @@ private struct LearnStage: View {
             }
             step = .result(verdict)
         } catch {
+            hintIsFromTutor = false
             hint = "That couldn't be checked. Try wording it differently."
             step = .question
         }

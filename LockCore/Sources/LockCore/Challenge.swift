@@ -131,6 +131,9 @@ public enum AnswerCheck {
             .split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
     }
 
+    /// Words still needed before an answer can be checked.
+    public static func wordsLeft(_ answer: String) -> Int { max(0, minimumWords - words(answer).count) }
+
     public static func problem(with answer: String, lesson: String, question: String, earlier: [String]) -> Problem? {
         let w = words(answer), unique = Set(w)
         if w.count < minimumWords { return .tooShort }
