@@ -2,7 +2,7 @@ import Foundation
 
 /// Someone's own notes, cut into parts small enough for the on-device AI to read one at a time.
 /// Its name works as a topic everywhere: in locks, lessons, levels and reviews.
-public struct Material: Codable, Hashable, Identifiable, Sendable {
+public struct StudyNotes: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public private(set) var name: String
     public private(set) var parts: [String]
@@ -75,7 +75,7 @@ public struct Material: Codable, Hashable, Identifiable, Sendable {
     mutating func pass(_ part: Int) { if passed.indices.contains(part) { passed[part] += 1 } }
 }
 
-public enum MaterialError: Error, Equatable, LocalizedError {
+public enum NotesError: Error, Equatable, LocalizedError {
     case noText, full
     public var errorDescription: String? {
         switch self {
@@ -85,23 +85,23 @@ public enum MaterialError: Error, Equatable, LocalizedError {
     }
 }
 
-public struct MaterialLibrary: Codable, Sendable {
-    public private(set) var all: [Material] = []
+public struct NotesLibrary: Codable, Sendable {
+    public private(set) var all: [StudyNotes] = []
     public init() {}
 
-    public func named(_ name: String) -> Material? { all.first { $0.name == name } }
+    public func named(_ name: String) -> StudyNotes? { all.first { $0.name == name } }
 
     /// Newest first. The name gets a number if it's taken, because names stand for topics.
     @discardableResult
-    public mutating func add(name: String, text: String, now: Date) throws -> Material {
-        guard all.count < 50 else { throw MaterialError.full }
-        let parts = Material.split(text)
-        guard parts.reduce(0, { $0 + AnswerCheck.words($1).count }) >= Material.minWords else { throw MaterialError.noText }
+    public mutating func add(name: String, text: String, now: Date) throws -> StudyNotes {
+        guard all.count < 50 else { throw NotesError.full }
+        let parts = StudyNotes.split(text)
+        guard parts.reduce(0, { $0 + AnswerCheck.words($1).count }) >= StudyNotes.minWords else { throw NotesError.noText }
         let typed = String(name.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(60))
         let base = typed.isEmpty ? "My notes" : typed
         var unique = base, n = 2
         while isTaken(unique) { unique = "\(base) \(n)"; n += 1 }
-        let material = Material(name: unique, parts: parts, addedAt: now)
+        let material = StudyNotes(name: unique, parts: parts, addedAt: now)
         all.insert(material, at: 0)
         return material
     }

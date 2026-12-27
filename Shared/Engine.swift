@@ -31,7 +31,7 @@ enum Engine {
     }
 
     /// App only, and apart from the lessons so finishing one doesn't rewrite every page.
-    static let notes = JSONFile(directory: directory, name: "notes") { MaterialLibrary() }
+    static let notes = JSONFile(directory: directory, name: "notes") { NotesLibrary() }
 
     // MARK: Shields
 

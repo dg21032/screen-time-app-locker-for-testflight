@@ -45,8 +45,8 @@ enum Demo {
         return s
     }
 
-    static func notes() -> MaterialLibrary {
-        var library = MaterialLibrary()
+    static func notes() -> NotesLibrary {
+        var library = NotesLibrary()
         let text = "Cells and energy\n\nMitochondria turn sugar and oxygen into ATP, the molecule a cell spends to do work. Muscle cells hold thousands of them because they need so much energy.\n\n"
         _ = try? library.add(name: "Biology chapter 4", text: String(repeating: text, count: 40), now: Date())
         for i in 0..<2 { library.pass("Biology chapter 4", part: i) }

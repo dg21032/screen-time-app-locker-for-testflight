@@ -69,7 +69,7 @@ struct AddNotesButton: View {
     @EnvironmentObject private var model: Model
     var title = "Add notes"
     var prominent = false
-    var added: (Material) -> Void = { _ in }
+    var added: (StudyNotes) -> Void = { _ in }
 
     @State private var choosing = false
     @State private var files = false
@@ -134,12 +134,12 @@ struct AddNotesButton: View {
                 let found = try await Task.detached(priority: .userInitiated) { try await NotesReader.text(from: sources) }.value
                 guard !Task.isCancelled else { return }
                 reading = nil
-                guard AnswerCheck.words(found).count >= Material.minWords else { throw MaterialError.noText }
+                guard AnswerCheck.words(found).count >= StudyNotes.minWords else { throw NotesError.noText }
                 (text, name, naming) = (found, suggestion, true)
             } catch {
                 guard !Task.isCancelled else { return }
                 reading = nil
-                problem = (error as? MaterialError)?.errorDescription ?? "Those couldn't be read. If it's a PDF with a password, remove it first."
+                problem = (error as? NotesError)?.errorDescription ?? "Those couldn't be read. If it's a PDF with a password, remove it first."
             }
         }
     }
@@ -151,7 +151,7 @@ struct AddNotesButton: View {
 }
 
 struct NotesRow: View {
-    let material: Material
+    let material: StudyNotes
     var body: some View {
         NavigationLink(value: LearnRoute.topic(material.name)) {
             VStack(alignment: .leading, spacing: 8) {

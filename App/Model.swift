@@ -31,7 +31,7 @@ final class Model: ObservableObject {
     @Published var tab = AppTab.locks
     @Published var learn = LearnState()
     @Published var learnPath: [LearnRoute] = []
-    @Published var notes = MaterialLibrary()
+    @Published var notes = NotesLibrary()
 
     func attempt(_ action: () throws -> Void) {
         do { try action() } catch { alert("Something went wrong", error.localizedDescription) }
@@ -108,13 +108,13 @@ final class Model: ObservableObject {
         }
     }
 
-    func addNotes(name: String, text: String) throws -> Material {
+    func addNotes(name: String, text: String) throws -> StudyNotes {
         let (library, material) = try Engine.notes.update { l in let m = try l.add(name: name, text: text, now: Date()); return (l, m) }
         notes = library
         return material
     }
 
-    func changeNotes(_ change: (inout MaterialLibrary) -> Void) {
+    func changeNotes(_ change: (inout NotesLibrary) -> Void) {
         do { notes = try Engine.notes.update { change(&$0); return $0 } } catch { alert("Your notes couldn't be saved", error.localizedDescription) }
     }
 
