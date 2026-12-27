@@ -81,6 +81,17 @@ struct ChallengeView: View {
     }
 }
 
+func secondsLeft(_ until: Date) -> Int { max(0, Int(until.timeIntervalSinceNow.rounded(.up))) }
+
+/// Reports the seconds left, ending with 0. Throws if the screen goes away first.
+@MainActor func countDown(_ until: Date, _ tick: (Int) -> Void) async throws {
+    while secondsLeft(until) > 0 {
+        tick(secondsLeft(until))
+        try await Task.sleep(for: .milliseconds(250))
+    }
+    tick(0)
+}
+
 /// The amber button that moves a challenge forward.
 struct NextButton: View {
     let title: String
@@ -227,6 +238,7 @@ private struct MathStage: View {
     let done: () -> Void
     @State private var drill: MathDrill
     @State private var typed = ""
+    @State private var pause = 0
     @State private var message = "Work it out and type the answer."
     @FocusState private var focused: Bool
 
@@ -236,29 +248,30 @@ private struct MathStage: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let pause = max(0, Int((drill.blockedUntil?.timeIntervalSince(context.date) ?? 0).rounded(.up)))
-            ScrollView {
-                VStack(spacing: 20) {
-                    ProgressDots(done: drill.solved, total: drill.needed)
-                    // Hidden while Siri or Control Center covers the app.
-                    Text(phase == .active ? drill.problem.text : " ")
-                        .font(.system(size: drill.problem.text.count > 40 ? 24 : 34, weight: .bold, design: .rounded))
-                        .multilineTextAlignment(.center).frame(minHeight: 90)
-                        .accessibilityIdentifier("problem")
-                    TextField("", text: $typed, prompt: Text("Answer").foregroundStyle(Theme.paper.opacity(0.5)))
-                        .keyboardType(.numberPad).focused($focused)
-                        .font(.title.bold().monospacedDigit()).multilineTextAlignment(.center)
-                        .padding(12)
-                        .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .accessibilityIdentifier("number")
-                    NextButton(title: pause > 0 ? "Next try in \(pause)" : "Check") { check() }
-                        .disabled(pause > 0 || Int(typed) == nil)
-                        .accessibilityIdentifier("check")
-                    Text(message).font(.subheadline).multilineTextAlignment(.center).opacity(0.9).accessibilityIdentifier("message")
-                }
-                .padding(20)
+        ScrollView {
+            VStack(spacing: 20) {
+                ProgressDots(done: drill.solved, total: drill.needed)
+                // Hidden while Siri or Control Center covers the app.
+                Text(phase == .active ? drill.problem.text : " ")
+                    .font(.system(size: drill.problem.text.count > 40 ? 24 : 34, weight: .bold, design: .rounded))
+                    .multilineTextAlignment(.center).frame(minHeight: 90)
+                    .accessibilityIdentifier("problem")
+                TextField("", text: $typed, prompt: Text("Answer").foregroundStyle(Theme.paper.opacity(0.5)))
+                    .keyboardType(.numberPad).focused($focused)
+                    .font(.title.bold().monospacedDigit()).multilineTextAlignment(.center)
+                    .padding(12)
+                    .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityIdentifier("number")
+                NextButton(title: pause > 0 ? "Next try in \(pause)" : "Check") { check() }
+                    .disabled(pause > 0 || Int(typed) == nil)
+                    .accessibilityIdentifier("check")
+                Text(message).font(.subheadline).multilineTextAlignment(.center).opacity(0.9).accessibilityIdentifier("message")
             }
+            .padding(20)
+        }
+        .task(id: drill.blockedUntil) {
+            pause = 0
+            if let until = drill.blockedUntil { try? await countDown(until) { pause = $0 } }
         }
         .onAppear { focused = true }
         .onChange(of: phase) { if phase != .active { drill.skip(); typed = "" } }
@@ -296,7 +309,7 @@ private struct LearnStage: View {
     @State private var reward: LearnState.Reward?
     @State private var round = 0
     @State private var correct = 0
-    @State private var canContinueAt = Date()
+    @State private var readingLeft = 0
     @State private var answer = ""
     @State private var hint: String?
     @State private var hintIsFromTutor = false
@@ -387,11 +400,8 @@ private struct LearnStage: View {
         }
         .padding(.horizontal, 14)
         .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let left = Int(canContinueAt.timeIntervalSince(context.date).rounded(.up))
-            NextButton(title: left > 0 ? "Read it first (\(left))" : "Hide the lesson and answer") { step = .question }
-                .disabled(left > 0).accessibilityIdentifier("ready")
-        }
+        NextButton(title: readingLeft > 0 ? "Read it first (\(readingLeft))" : "Hide the lesson and answer") { step = .question }
+            .disabled(readingLeft > 0).accessibilityIdentifier("ready")
         Text("You'll get a question about this from memory.").font(.footnote).opacity(0.8)
         Button("This seems wrong. Give me another lesson") { round += 1 }.font(.subheadline).frame(minHeight: 44)
     }
@@ -433,8 +443,11 @@ private struct LearnStage: View {
             guard let next = try await tutor?.lesson(assignment, avoiding: titles + model.learn.taught(assignment.topic)) else { return }
             lesson = next
             titles.insert(next.title, at: 0)
-            canContinueAt = Date() + max(10, Double(AnswerCheck.words(next.text).count) / 5)
+            let until = Date() + max(10, Double(AnswerCheck.words(next.text).count) / 5)
+            readingLeft = secondsLeft(until)
             step = .lesson
+            // Counted here, not by a TimelineView: one that stalls would lock the lesson for good.
+            try await countDown(until) { readingLeft = $0 }
         } catch { if !Task.isCancelled { step = .failed } }
     }
 

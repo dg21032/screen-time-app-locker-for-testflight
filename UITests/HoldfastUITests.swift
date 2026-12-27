@@ -128,7 +128,7 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(ready.waitForExistence(timeout: 10))
         XCTAssertFalse(ready.isEnabled, "the lesson has to be read first")
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: ready)
-        waitForExpectations(timeout: 25)
+        waitForExpectations(timeout: 40) { if $0 != nil { XCTFail("stuck on \(ready.label)") } }
         if !ready.isHittable { app.swipeUp() }
         ready.tap()
     }
