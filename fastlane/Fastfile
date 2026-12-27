@@ -176,9 +176,13 @@ platform :ios do
     end
 
     review = must.(call.("Get", "v1/apps/#{app}/betaAppReviewDetail"))["data"]
-    must.(call.("Patch", "v1/betaAppReviewDetails/#{review['id']}", { data: {
-      type: "betaAppReviewDetails", id: review["id"], attributes: { notes: text.("review_notes"), demoAccountRequired: false }
-    } }))
+    # Apple only saves the notes once the owner has filled in their contact details.
+    contact = %w[contactFirstName contactLastName contactPhone contactEmail].reject { |k| review["attributes"][k].to_s.empty? }
+    if contact.size == 4
+      must.(call.("Patch", "v1/betaAppReviewDetails/#{review['id']}", { data: {
+        type: "betaAppReviewDetails", id: review["id"], attributes: { notes: text.("review_notes"), demoAccountRequired: false }
+      } }))
+    end
 
     build = must.(call.("Get", "v1/builds?filter[app]=#{app}&sort=-uploadedDate&limit=1"))["data"].first
     UI.message("Newest build: #{build['attributes']['version']} #{build['attributes']['processingState']}")
@@ -198,7 +202,6 @@ platform :ios do
     } }))["data"]
 
     # These logs are public, so say only whether the private parts are there.
-    contact = %w[contactFirstName contactLastName contactPhone contactEmail].reject { |k| review["attributes"][k].to_s.empty? }
     UI.message("Contact details filled in: #{contact.size} of 4")
     UI.message("Feedback email filled in: #{!page['attributes']['feedbackEmail'].to_s.empty?}")
     UI.message("Public link on: #{group['attributes']['publicLinkEnabled']}, limit #{group['attributes']['publicLinkLimit']}")
