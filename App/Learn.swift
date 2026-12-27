@@ -75,7 +75,7 @@ struct LearnTab: View {
                 ForEach(Catalog.all, id: \.name) { c in tile(c.name, "\(c.courses.count) courses", c.icon, .category(c.name)) }
             }
         }
-        Text("An AI on your phone writes the lessons, so it can get facts wrong. Nothing leaves your phone.")
+        Text("An AI on your phone writes the lessons, so it can get facts wrong. Lessons, notes and answers stay on your phone.")
             .font(.footnote).foregroundStyle(Theme.dim)
     }
 

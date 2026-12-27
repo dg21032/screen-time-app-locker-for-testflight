@@ -66,7 +66,7 @@ jobs:
           done
           for screen in wait lesson reading learn category course topic notebook notes notes-read achievements learn-end achievements-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
-            sleep 4
+            sleep 7
             xcrun simctl io "$id" screenshot "shots/$screen.png"
           done
           xcrun simctl ui "$id" content_size accessibility-large

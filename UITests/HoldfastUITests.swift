@@ -226,8 +226,9 @@ final class HoldfastUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         tapLabel("Delete these notes")
         app.buttons["Delete notes"].tap()
-        XCTAssertTrue(app.staticTexts["Your notes"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Biology chapter 4"].exists)
+        // The finished lesson keeps its topic, so look for the empty notes card instead.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Studying for something?'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Delete these notes"].exists)
     }
     func testNotesReaderReadsPDFsScansAndPhotos() {
         app = XCUIApplication()

@@ -6,13 +6,13 @@ import SwiftUI
 /// Always dark, on deep navy. `blue` is for what you press or picked, `sky` for progress, and
 /// `signal` marks only what's live or needs a look.
 enum Theme {
-    static let ink = Color(red: 0.016, green: 0.031, blue: 0.082)
+    static let ink = Color(red: 0.024, green: 0.047, blue: 0.133)
     static let blue = Color(red: 0.13, green: 0.33, blue: 0.96)
     static let sky = Color(red: 0.42, green: 0.61, blue: 1)
     static let text = Color(red: 0.95, green: 0.955, blue: 0.945)
     static let dim = Color(red: 0.62, green: 0.68, blue: 0.80)
-    static let line = Color(red: 0.15, green: 0.21, blue: 0.36)
-    static let fill = Color(red: 0.047, green: 0.082, blue: 0.176)
+    static let line = Color(red: 0.18, green: 0.25, blue: 0.44)
+    static let fill = Color(red: 0.063, green: 0.110, blue: 0.243)
     static let signal = Color(red: 0.875, green: 0.945, blue: 0.25)
     static let shape = RoundedRectangle(cornerRadius: 3)
 
