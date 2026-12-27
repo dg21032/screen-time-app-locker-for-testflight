@@ -88,6 +88,7 @@ struct OpenButton: View {
             BigButton(title: "Open", detail: "\(lock.challenge.short) first") {
                 model.begin([lock.id], purpose: .open)
             }
+            .accessibilityIdentifier("open \(lock.name)")
         case .unlocked:
             BigButton(title: "Lock it now", prominent: false) { model.attempt { try Engine.relock(lock.id) } }
         case .off, .idle, .waiting, .ready:

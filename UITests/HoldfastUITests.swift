@@ -16,10 +16,8 @@ final class HoldfastUITests: XCTestCase {
     func card(_ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
     }
-    /// Locks are listed in the order Waiting, Numbers, Lesson, Squats.
-    func open(_ index: Int) {
-        let buttons = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open,' OR label BEGINSWITH 'Open\n'"))
-        let button = buttons.element(boundBy: index)
+    func open(_ name: String) {
+        let button = app.buttons["open \(name)"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
         for _ in 0..<4 where !button.isHittable { app.swipeUp() }
         button.tap()
@@ -36,10 +34,10 @@ final class HoldfastUITests: XCTestCase {
     }
 
     func testTimerOpensTheLock() {
-        launch(); open(0); expectOpened("Waiting")
+        launch(); open("Waiting"); expectOpened("Waiting")
     }
     func testLeavingCancelsTheTimer() {
-        launch(); open(0)
+        launch(); open("Waiting")
         XCUIDevice.shared.press(.home)
         sleep(8) // longer than the timer
         app.activate()
@@ -48,7 +46,7 @@ final class HoldfastUITests: XCTestCase {
         expectNothingOpen()
     }
     func testNeverMindKeepsItLocked() {
-        launch(); open(0)
+        launch(); open("Waiting")
         app.buttons["Never mind"].tap()
         expectNothingOpen()
     }
@@ -64,7 +62,7 @@ final class HoldfastUITests: XCTestCase {
         app.buttons["check"].tap()
     }
     func testMathNeedsRightAnswers() {
-        launch(); open(1)
+        launch(); open("Numbers")
         type(solve())
         XCTAssertEqual(app.staticTexts["score"].label, "1 of 2 correct")
         let missed = app.staticTexts["problem"].label
@@ -97,7 +95,7 @@ final class HoldfastUITests: XCTestCase {
         ready.tap()
     }
     func testLearningRejectsNonsenseAndThenOpens() {
-        launch("-tutor"); open(2)
+        launch("-tutor"); open("Lesson")
         startQuestion()
         XCTAssertFalse(app.staticTexts["Why the sky is blue"].exists, "the lesson is hidden")
         answer("idk lol")
@@ -117,8 +115,8 @@ final class HoldfastUITests: XCTestCase {
     }
     func testMissingCameraOrAIMeansHardMathNotAFreePass() {
         launch()
-        for index in [2, 3] {
-            open(index)
+        for name in ["Lesson", "Squats"] {
+            open(name)
             let swap = app.buttons["Do 10 hard math problems instead"]
             XCTAssertTrue(swap.waitForExistence(timeout: 10), app.debugDescription)
             swap.tap()
@@ -146,7 +144,7 @@ final class HoldfastUITests: XCTestCase {
         for _ in 0..<4 where !more.isHittable { app.swipeUp() }
         more.tap()
         for (way, expected) in [("Math", "5 correct answers"), ("Learn", "3 correct answers"), ("Move", "10 squats")] {
-            app.buttons[way].tap()
+            app.buttons["way \(way)"].tap()
             XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5), way)
         }
         XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing chosen to lock yet")

@@ -209,7 +209,7 @@ struct EditorView: View {
                     .foregroundStyle(on ? Theme.onAction : Color.primary)
                     .background(on ? Theme.action : Theme.quiet, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("way \(option.rawValue)")
             }
         }
         .padding(.vertical, 4)
