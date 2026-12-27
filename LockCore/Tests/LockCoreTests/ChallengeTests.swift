@@ -140,6 +140,19 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(check(good + " always", [good]), .repeated)
         XCTAssertNil(check("Sugar gets built using energy from the sun plus water and air", [good]))
     }
+    func testShortAndPartlyBorrowedAnswersAreFine() {
+        XCTAssertNil(check("Because leaves bounce green light back"))
+        XCTAssertNil(check("Chlorophyll in their leaves absorbs sunlight, mostly the other colours, and whatever is left over bounces back toward us as green"))
+    }
+    func testGradersMustAgreeToPassButDoubtMeansAnotherTry() {
+        func f(_ g: AnswerCheck.Outcome, _ q: Bool = true, _ a: Bool = false, _ i: Bool = false) -> AnswerCheck.Outcome {
+            AnswerCheck.outcome(grade: g, quoteIsReal: q, auditorObjects: a, givesInstructions: i)
+        }
+        XCTAssertEqual(f(.right), .right)
+        XCTAssertEqual(f(.right, false), .partly); XCTAssertEqual(f(.right, true, true), .partly)
+        XCTAssertEqual(f(.partly), .partly); XCTAssertEqual(f(.wrong), .wrong)
+        XCTAssertEqual(f(.right, true, false, true), .wrong)
+    }
     func testJudgeCannotInventEvidence() {
         let a = "The pigment soaks up red and blue but bounces green back to our eyes"
         XCTAssertTrue(AnswerCheck.quoteIsReal("bounces green back to our eyes", in: a))

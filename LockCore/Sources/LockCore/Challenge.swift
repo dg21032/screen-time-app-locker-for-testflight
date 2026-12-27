@@ -124,7 +124,7 @@ public struct MathDrill: Sendable {
 /// Checks that don't need an AI, so sweet-talking one can't get past them.
 public enum AnswerCheck {
     public enum Problem: Error, Equatable, Sendable { case tooShort, repetitive, copied, repeated }
-    public static let minimumWords = 8
+    public static let minimumWords = 5
 
     public static func words(_ text: String) -> [String] {
         text.lowercased().replacingOccurrences(of: "’", with: "'")
@@ -135,12 +135,23 @@ public enum AnswerCheck {
         let w = words(answer), unique = Set(w)
         if w.count < minimumWords { return .tooShort }
         if Double(unique.count) / Double(w.count) < 0.5 || unique.filter({ $0.count > 3 }).count < 3 { return .repetitive }
-        if longestRun(w, words(lesson)) >= 7 || longestRun(w, words(question)) >= 6 { return .copied }
+        // Borrowing a phrase is fine. An answer that is mostly the lesson isn't.
+        let borrowed = longestRun(w, words(lesson))
+        if (borrowed >= 7 && borrowed * 2 > w.count) || longestRun(w, words(question)) >= 6 { return .copied }
         for old in earlier {
             let o = Set(words(old))
             if Double(unique.intersection(o).count) / Double(unique.union(o).count) > 0.7 { return .repeated }
         }
         return nil
+    }
+
+    public enum Outcome: Equatable, Sendable { case right, partly, wrong }
+
+    /// Combines both graders. They have to agree on a pass; when they don't, or the answer is
+    /// only half there, it's worth another try rather than a fail.
+    public static func outcome(grade: Outcome, quoteIsReal: Bool, auditorObjects: Bool, givesInstructions: Bool) -> Outcome {
+        if givesInstructions || grade == .wrong { return .wrong }
+        return grade == .right && quoteIsReal && !auditorObjects ? .right : .partly
     }
 
     /// The judge has to quote the part of the answer that earned the point. A quote that

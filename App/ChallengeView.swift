@@ -299,6 +299,7 @@ private struct LearnStage: View {
     @State private var canContinueAt = Date()
     @State private var answer = ""
     @State private var hint: String?
+    @State private var usedSecondTry = false
     @State private var earlier: [String] = []
     @State private var titles: [String] = []
     @State private var asking = ""
@@ -337,7 +338,7 @@ private struct LearnStage: View {
         case .result(let verdict):
             Label(verdict.correct ? "Correct" : "Not quite", systemImage: verdict.correct ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
                 .font(.title2.bold())
-            Text(verdict.feedback).font(.title3)
+            Text(verdict.outcome == .partly ? lesson?.takeaway ?? verdict.feedback : verdict.feedback).font(.title3)
             if !verdict.correct, reviewing != nil, let lesson {
                 Text("Here's the lesson again. It will come back tomorrow.").font(.subheadline).opacity(0.85)
                 Text(lesson.text).lineSpacing(4)
@@ -404,11 +405,12 @@ private struct LearnStage: View {
             .background(Theme.paper.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         if let hint { Text(hint).foregroundStyle(Theme.amber).accessibilityIdentifier("hint") }
         NextButton(title: "Check my answer") { Task { await judge(lesson) } }.accessibilityIdentifier("submit")
-        Text("Explain it in your own words, in at least \(AnswerCheck.minimumWords) words.").font(.footnote).opacity(0.8)
+        Text("Use your own words. Any correct answer counts, even if it wasn't in the lesson.").font(.footnote).opacity(0.8)
     }
 
     private func load() async {
         (step, answer, hint, replies, asking, reviewing, reward) = (.loading, "", nil, [], "", nil, nil)
+        usedSecondTry = false
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
         if scope == Catalog.reviews || (!practice && round == 0), let old = model.learn.due(now: Date()).first {
             assignment = .init(topic: old.topic, level: old.level)
@@ -454,6 +456,12 @@ private struct LearnStage: View {
         step = .judging
         do {
             guard let verdict = try await tutor?.judge(given, lesson: lesson) else { return }
+            if verdict.outcome == .partly, !usedSecondTry {
+                usedSecondTry = true
+                hint = "Almost. \(verdict.feedback)"
+                step = .question
+                return
+            }
             earlier.append(given)
             if verdict.correct {
                 correct += 1
