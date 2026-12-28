@@ -246,6 +246,20 @@ public struct LearnState: Codable, Sendable {
         entries.filter { $0.canReview && $0.dueAt <= now }.sorted { $0.dueAt < $1.dueAt }
     }
 
+    /// The ones a lock may ask about before its own lesson. A lock on one thing, like someone's notes, stays on it.
+    public func due(now: Date, in scope: String) -> [LearnEntry] {
+        let all = due(now: now)
+        if [Catalog.current, Catalog.reviews, Catalog.anything].contains(scope) { return all }
+        let topics = Catalog.course(named: scope)?.topics ?? Catalog.category(named: scope)?.courses.flatMap(\.topics) ?? [scope]
+        return all.filter { topics.contains($0.topic) }
+    }
+
+    /// What "current course" means right now: notes added since the last lesson, or whatever that lesson was from.
+    public func current(_ notes: NotesLibrary) -> String {
+        guard let new = notes.all.first, new.addedAt > entries.last?.date ?? .distantPast else { return Catalog.current }
+        return new.name
+    }
+
     public mutating func review(_ id: UUID, remembered: Bool, now: Date, calendar: Calendar) -> Reward? {
         guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].canReview, entries[i].dueAt <= now else { return nil }
         entries[i].reviewStage = remembered ? entries[i].reviewStage + 1 : 0

@@ -61,11 +61,11 @@ struct LearnTab: View {
 
     @ViewBuilder private func continuing(_ learn: LearnState, _ now: Date) -> some View {
         StatusCard()
-        let due = learn.due(now: now).count, next = learn.next(in: Catalog.current)
+        let due = learn.due(now: now).count, next = learn.next(in: learn.current(model.notes))
         Card(learn.entries.isEmpty ? "Start here" : "Continue") {
             VStack(alignment: .leading, spacing: 3) {
                 Text(next.topic).font(.title2.weight(.semibold)).tracking(-0.4)
-                Text([next.course?.name, next.level.label].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(Theme.dim)
+                Text([next.course?.name ?? (model.notes.named(next.topic) == nil ? nil : "Your notes"), next.level.label].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(Theme.dim)
             }
             LessonButton(title: learn.entries.isEmpty ? "Start your first lesson" : "Next lesson", scope: next.topic)
             if due > 0 {

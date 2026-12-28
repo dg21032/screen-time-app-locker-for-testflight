@@ -60,6 +60,28 @@ final class PlanTests: XCTestCase {
         let old = try JSONDecoder().decode(NotesLibrary.self, from: Data(#"{"all":[]}"#.utf8))
         XCTAssertEqual(old.uploads(on: day, calendar: cal), 0, "notes saved by version 1.0")
     }
+    func testNewNotesComeBeforeTheLastLesson() throws {
+        var learn = LearnState(), notes = NotesLibrary()
+        let day = Date(timeIntervalSince1970: 1_800_000_000), later = day + 90 * 86400
+        let text = String(repeating: "Mitochondria turn sugar and oxygen into energy for the cell. ", count: 6)
+        func lesson(_ topic: String, _ date: Date) {
+            _ = learn.record(LearnEntry(date: date, topic: topic, level: .beginner, title: topic, lesson: "l", question: "q", takeaway: "t", answer: "a", keyPoints: []), now: date, calendar: .current)
+        }
+        lesson("Coffee", day)
+        XCTAssertEqual(learn.current(notes), Catalog.current)
+        try notes.add(name: "Biology", text: text, now: later)
+        // A review of the last lesson used to come up before the notes.
+        XCTAssertEqual(learn.due(now: later).map(\.topic), ["Coffee"])
+        XCTAssertTrue(learn.due(now: later, in: "Biology").isEmpty)
+        XCTAssertEqual(learn.due(now: later, in: Catalog.current).count, 1); XCTAssertEqual(learn.due(now: later, in: "Coffee").count, 1)
+        let course = try XCTUnwrap(Catalog.course(ofTopic: "Coffee"))
+        XCTAssertEqual(learn.due(now: later, in: course.name).count, 1); XCTAssertEqual(learn.due(now: later, in: course.category).count, 1)
+        XCTAssertTrue(learn.due(now: later, in: try XCTUnwrap(Catalog.courses.first { $0.category != course.category }).category).isEmpty)
+        // Continuing means the new notes, until another lesson is done.
+        XCTAssertEqual(learn.next(in: learn.current(notes)).topic, "Biology")
+        lesson("Coffee", later + 60)
+        XCTAssertEqual(learn.current(notes), Catalog.current)
+    }
     func testAdChallenge() throws {
         XCTAssertTrue(Challenge.ads(count: 1).isValid); XCTAssertTrue(Challenge.ads(count: 10).isValid)
         XCTAssertFalse(Challenge.ads(count: 0).isValid); XCTAssertFalse(Challenge.ads(count: 11).isValid)

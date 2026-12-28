@@ -503,26 +503,29 @@ private struct LearnStage: View {
         asked = []
         part = nil
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
-        let scope = chosen ?? self.scope
-        if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), store.plan.isPro, let old = model.learn.due(now: Date()).first {
+        var scope = chosen ?? self.scope
+        if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), store.plan.isPro, let old = model.learn.due(now: Date(), in: scope).first {
             assignment = .init(topic: old.topic, level: old.level)
             lesson = Lesson(title: old.title, text: old.lesson, question: old.question, takeaway: old.takeaway, keyPoints: old.keyPoints)
             reviewing = old.id
             step = .question
             return
         }
+        if scope == Catalog.current { scope = model.learn.current(model.notes) }
         assignment = store.plan.next(in: scope, model.learn)
         do {
             let avoid = titles + model.learn.taught(assignment.topic)
             let made: Lesson?
+            var fromPart: Int?
             if let own = model.notes.named(assignment.topic) {
                 made = try await tutor?.review(own.parts[own.next], assignment, avoiding: avoid)
-                if made != nil { part = own.next }
+                fromPart = own.next
             } else {
                 made = try await tutor?.lesson(assignment, avoiding: avoid)
             }
-            guard let next = made else { return }
-            lesson = next
+            // They may have picked something else while this one was being written.
+            guard let next = made, !Task.isCancelled else { return }
+            (lesson, part) = (next, fromPart)
             titles.insert(next.title, at: 0)
             let until = Date() + max(10, Double(AnswerCheck.words(next.text).count) / 5)
             readingLeft = secondsLeft(until)

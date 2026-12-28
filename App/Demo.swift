@@ -66,10 +66,10 @@ enum Demo {
         return s
     }
 
-    static func notes() -> NotesLibrary {
+    static func notes(added: Date = Date()) -> NotesLibrary {
         var library = NotesLibrary()
         let text = "Cells and energy\n\nMitochondria turn sugar and oxygen into ATP, the molecule a cell spends to do work. Muscle cells hold thousands of them because they need so much energy.\n\n"
-        _ = try? library.add(name: "Biology chapter 4", text: String(repeating: text, count: 40), now: Date())
+        _ = try? library.add(name: "Biology chapter 4", text: String(repeating: text, count: 40), now: added)
         for i in 0..<2 { library.pass("Biology chapter 4", part: i) }
         return library
     }
@@ -138,7 +138,7 @@ struct DemoView: View {
         }
         .onAppear {
             if screen.hasPrefix("friends") { Friends.shared.showSample() }
-            if screen != "empty" { model.state = Demo.state(); if screen == "focusing" { _ = try? model.state.startFocus(minutes: 50, now: Date() - 700) }; model.learn = Demo.learn(); model.notes = Demo.notes() }
+            if screen != "empty" { model.state = Demo.state(); if screen == "focusing" { _ = try? model.state.startFocus(minutes: 50, now: Date() - 700) }; model.learn = Demo.learn(); model.notes = Demo.notes(added: Date() - 30 * 86400) }
             if screen == "settings-sheet" { model.showsSettings = true }
             model.learnPath = ["category": [.category("History")], "course": [.course("The Middle Ages")], "topic": [.topic("The Black Death")], "notebook": [.notebook],
                                "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
