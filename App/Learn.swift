@@ -16,7 +16,7 @@ struct LearnTab: View {
             PageBody { if search.isEmpty { home } else { results } }
             .navigationTitle("Learn")
             .settingsButton()
-            .searchable(text: $search, prompt: "Search or type any topic")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or type any topic")
             .navigationDestination(for: LearnRoute.self) { route in
                 switch route {
                 case .category(let name): CategoryPage(name: name)

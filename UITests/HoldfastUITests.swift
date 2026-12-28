@@ -214,7 +214,9 @@ final class HoldfastUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["problem"].waitForExistence(timeout: 20), app.debugDescription)
         app.terminate()
-        launch("-tapped-later") // Holdfast is already on screen, as in Split View
+        launch() // Holdfast is already on screen, as in Split View
+        XCTAssertFalse(app.staticTexts["problem"].exists)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .init("holdfast.demo.tap" as CFString), nil, nil, true)
         XCTAssertTrue(app.staticTexts["problem"].waitForExistence(timeout: 15), app.debugDescription)
     }
     /// Turning the phone changes the page from one column to two, like opening an iPhone Duo.

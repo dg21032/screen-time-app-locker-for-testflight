@@ -13,6 +13,11 @@ enum Demo {
     /// `-demo app` runs the whole app on sample locks, for UI tests.
     static let isLive = screen == "app"
 
+    private static var numbers: UUID?
+    private static func tapButton() {
+        if let numbers { Engine.request(Route(lockIDs: [numbers], link: nil, at: Date())) }
+    }
+
     static func prepare() {
         guard screen != nil else { return }
         let args = ProcessInfo.processInfo.arguments
@@ -31,9 +36,12 @@ enum Demo {
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
         // What the button on a locked app does, once while opening and once while Holdfast is already open.
-        let request = { Engine.request(Route(lockIDs: [locks[1].id], link: nil, at: Date())) }
-        if args.contains("-tapped") { request() }
-        if args.contains("-tapped-later") { DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: request) }
+        numbers = locks[1].id
+        if args.contains("-tapped") { tapButton() }
+        // The test says when, because a slow Mac can take longer than any fixed wait.
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            Demo.tapButton()
+        }, "holdfast.demo.tap" as CFString, nil, .deliverImmediately)
         if ProcessInfo.processInfo.arguments.contains("-notes") { try? Engine.notes.update { $0 = notes() } }
     }
 

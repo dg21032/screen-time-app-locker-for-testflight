@@ -71,31 +71,40 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           mkdir shots
+          empty=""
+          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
+          snap() { # a busy Mac can take a while to draw the page
+            for try in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "shots/$1.png"; drawn "shots/$1.png" && return; sleep 4; done
+            empty="$empty $1"
+          }
           for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
             sleep 5
-            xcrun simctl io "$id" screenshot "shots/$screen.png"
+            snap "$screen"
           done
           for screen in wait lesson reading learn category course topic notebook notes notes-read achievements learn-end achievements-end; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 7
-            xcrun simctl io "$id" screenshot "shots/$screen.png"
+            snap "$screen"
           done
           for look in light afternoon; do
             for screen in home wait lesson progress friends learn editor settings achievements-end focusing; do
               xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor -look "$look"
               sleep 6
-              xcrun simctl io "$id" screenshot "shots/$screen-$look.png"
+              snap "$screen-$look"
             done
           done
           xcrun simctl ui "$id" content_size accessibility-large
           for screen in welcome home editor math lesson progress settings; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
             sleep 5
-            xcrun simctl io "$id" screenshot "shots/$screen-large.png"
+            snap "$screen-large"
           done
-      - run: sips -Z 1400 shots/*.png >/dev/null
-      - uses: actions/upload-artifact@v4
+          if [ -n "$empty" ]; then echo "::error::Nothing was drawn on:$empty"; exit 1; fi
+      - if: always()
+        run: sips -Z 1400 shots/*.png >/dev/null
+      - if: always()
+        uses: actions/upload-artifact@v4
         with: { name: shots-phone, path: shots }
   duo:
     runs-on: xcode-27
@@ -124,10 +133,12 @@ jobs:
           xcrun simctl bootstatus "$HINGE_DEVICE" -b
           xcrun simctl install "$HINGE_DEVICE" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           dead=""
+          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
           hinge() { tools/hinge/bin/hinge "$@"; }
           show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@"; }
           snap() {
-            hinge screenshot "shots/duo-$1.png"
+            for try in 1 2 3 4 5 6; do hinge screenshot "shots/duo-$1.png"; drawn "shots/duo-$1.png" && try=drawn && break; sleep 4; done
+            [ "$try" = drawn ] || dead="$dead $1(empty)"
             xcrun simctl spawn "$HINGE_DEVICE" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID" || dead="$dead $1"
           }
           show home; sleep 10
