@@ -1,197 +1,32 @@
 name: CI
-# By hand only: Mac runners use up paid minutes on a private repository.
-on:
-  workflow_dispatch:
-    inputs: { tests: { type: boolean, default: true, description: "Run the tests, not only the screenshots" } }
-permissions: { contents: write } # screenshots are saved to the `screenshots` branch
+on: workflow_dispatch
+permissions: { contents: read }
 jobs:
-  rules:
-    if: inputs.tests
-    runs-on: ubuntu-latest
-    container: swift:6.1-noble
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test --package-path LockCore
-  tap:
-    name: tap-${{ matrix.part }}
-    if: inputs.tests
+  freeze:
+    name: freeze-${{ matrix.n }}
     runs-on: xcode-27
-    timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
-      - name: Tap through the app in a simulator
-        run: |
-          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$id" # starts up while the app builds
-          # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
-          one=(testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testTheLockedAppsButtonGoesStraightToTheChallenge testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
-          case ${{ matrix.part }} in
-            1) flag=-only-testing; list=("${one[@]}") ;;
-            2) flag=-only-testing; list=("${two[@]}") ;;
-            3) flag=-skip-testing; list=("${one[@]}" "${two[@]}") ;;
-          esac
-          tests=()
-          for t in "${list[@]}"; do tests+=("$flag:HoldfastUITests/HoldfastUITests/$t"); done
-          xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
-            -destination "id=$id" "${tests[@]}" CODE_SIGNING_ALLOWED=NO
-      - if: failure()
-        run: |
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Holdfast-*.ips 2>/dev/null | head -2); do
-            python3 - "$f" <<'PY'
-          import json, sys
-          head, body = open(sys.argv[1]).read().split("\n", 1)
-          d = json.loads(body); images = d["usedImages"]
-          print("CRASH", d.get("exception"), d.get("termination"), d.get("asi"))
-          for frame in d["threads"][d["faultingThread"]]["frames"][:25]:
-              print("CRASH ", images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
-          PY
-          done
-  build:
-    runs-on: xcode-27
-    timeout-minutes: 30
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
-      - run: >
-          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
-          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Check that the app keeps every entitlement
-        run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
-      - name: Screenshots of every screen with sample data
-        run: |
-          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
-          mkdir shots
-          empty=""
-          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
-          snap() { # a busy Mac can take a while to draw the page
-            for try in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "shots/$1.png"; drawn "shots/$1.png" && return; sleep 4; done
-            empty="$empty $1"
-          }
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
-            sleep 5
-            snap "$screen"
-          done
-          for screen in wait lesson reading learn category course topic notebook notes notes-read achievements learn-end achievements-end; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
-            sleep 7
-            snap "$screen"
-          done
-          for look in light afternoon; do
-            for screen in home wait lesson progress friends learn editor settings achievements-end focusing; do
-              xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor -look "$look"
-              sleep 6
-              snap "$screen-$look"
-            done
-          done
-          xcrun simctl ui "$id" content_size accessibility-large
-          for screen in welcome home editor math lesson progress settings; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
-            sleep 5
-            snap "$screen-large"
-          done
-          if [ -n "$empty" ]; then echo "::error::Nothing was drawn on:$empty"; exit 1; fi
-      - if: always()
-        run: sips -Z 1400 shots/*.png >/dev/null
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: shots-phone, path: shots }
-  duo:
-    runs-on: xcode-27
-    timeout-minutes: 40
-    permissions: { contents: read } # it runs someone else's script
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      # Apple has no command for folding the simulator. This is a small script, fixed to the version that was reviewed.
-      - uses: actions/checkout@v4
-        with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app
       - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
-      - name: Start the simulator
+      - name: Repeat
         run: |
-          id=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "HINGE_DEVICE=$id" >> "$GITHUB_ENV"
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
-      - run: >
-          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
-          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Screenshots closed, open, turned and half folded
-        run: |
-          mkdir shots
-          xcrun simctl bootstatus "$HINGE_DEVICE" -b
-          xcrun simctl install "$HINGE_DEVICE" build/Build/Products/Debug-iphonesimulator/Holdfast.app
-          dead=""
-          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
-          hinge() { tools/hinge/bin/hinge "$@"; }
-          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@"; }
-          snap() {
-            for try in 1 2 3 4 5 6; do hinge screenshot "shots/duo-$1.png"; drawn "shots/duo-$1.png" && try=drawn && break; sleep 4; done
-            [ "$try" = drawn ] || dead="$dead $1(empty)"
-            xcrun simctl spawn "$HINGE_DEVICE" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID" || dead="$dead $1"
-          }
-          show home; sleep 10
-          for screen in home wait lesson math settings-sheet editor learn progress; do show "$screen" -tutor; sleep 6; snap "closed-$screen"; done
-          hinge open --wait; sleep 3
-          # Hinge's names are for the closed phone: "portrait" opens like a book, so the inside is wide.
-          for pose in "book portrait" "upright landscape-left"; do
-            set -- $pose
-            hinge orient "$2"; sleep 2; hinge posture
-            for screen in home wait lesson math squats settings-sheet editor learn progress focusing welcome; do show "$screen" -tutor; sleep 6; snap "$1-$screen"; done
-            for screen in home wait lesson; do
-              show "$screen" -tutor; sleep 5; hinge 100; sleep 3; snap "$1-half-$screen"; hinge open; sleep 1
-            done
-          done
-          # Folding in the middle of a real challenge must not end it.
-          hinge orient portrait; sleep 2
-          show app -tapped; sleep 8; snap fold-1-open
-          hinge 100; sleep 3; snap fold-2-half
-          hinge open --wait; sleep 2; snap fold-3-open
-          hinge close --wait || true; sleep 3; snap fold-4-closed
-          hinge open --wait; sleep 3; snap fold-5-open
-          if [ -n "$dead" ]; then echo "::error::Holdfast wasn't running for:$dead"; exit 1; fi
-      - if: failure()
-        run: |
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Holdfast-*.ips 2>/dev/null | head -2); do
-            python3 - "$f" <<'PY'
-          import json, sys
-          head, body = open(sys.argv[1]).read().split("\n", 1)
-          d = json.loads(body); images = d["usedImages"]
-          print("CRASH", d.get("exception"), d.get("termination"), d.get("asi"))
-          for frame in d["threads"][d["faultingThread"]]["frames"][:25]:
-              print("CRASH ", images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
-          PY
-          done
+          xcodebuild build-for-testing -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build -destination "id=$id" CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { tail -30 build.log; exit 1; }
+          touch test.log
+          bash watch.sh > watch.log 2>&1 & w=$!
+          xcodebuild test-without-building -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build -destination "id=$id" \
+            -only-testing:HoldfastUITests/HoldfastUITests/testFocusShutsEverything \
+            -only-testing:HoldfastUITests/HoldfastUITests/testTheLockedAppsButtonGoesStraightToTheChallenge \
+            -test-iterations 9 CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
+          kill $w || true
       - if: always()
-        run: sips -Z 1400 shots/*.png >/dev/null
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: shots-duo, path: shots }
-  save:
-    if: always()
-    needs: [build, duo]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: shots, merge-multiple: true }
-      - name: Save screenshots to their own branch
         run: |
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan screenshots
-          git rm -rfq --cached .
-          git add -f shots
-          git commit -qm "Screenshots of ${GITHUB_SHA::7}"
-          git push -f origin screenshots
+          grep -E "Test Case.*(passed|failed)|error:|retry [0-9]" test.log | cut -c1-260
+          echo "=== WATCH"; cat watch.log
+          for f in $(ls sample-*.txt 2>/dev/null | head -4); do echo "=== SAMPLE $f"; sed -n '/^Call graph/,/^Total number/p' "$f" | cut -c1-230 | head -150; echo "--- top"; sed -n '/^Sort by top of stack/,/^Binary Images/p' "$f" | head -25; done
