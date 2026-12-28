@@ -123,7 +123,8 @@ enum Engine {
     // iOS can deliver a callback late, early or never, and one missed callback used to leave an app open. So a session
     // has several independent ones, and each of them only shuts what is really due (`AppState.expire`):
     // - `relock.<id>`: at the end, again a minute later, and 16 minutes later
-    // - `backup`: at the end, counted from now instead, and once the opened apps were used for the whole session
+    // - `backup`: at the end, then 1, 2, 4, 8 and 15 minutes later while the opened apps are still in use
+    // They're all set at the start, because one that iOS skips can't set the next.
 
     /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
     /// session ends. That way sessions can be any length, and its start relocks.
@@ -137,26 +138,32 @@ enum Engine {
 
     static let backup = DeviceActivityName("backup")
 
-    /// Watches the session that ends first, from now on. Its warning can fall at any moment, so the interval itself can be long.
+    /// Minutes of extra use after which the apps are checked again. Events don't count toward iOS's limit of 20 schedules.
+    private static let extraUse = [0, 1, 2, 4, 8, 15]
+
+    /// Watches the session that ends first. Its warning comes at the end, and the interval goes on for long enough to count
+    /// the extra use, which also keeps it over iOS's minimum of 15 minutes.
     static func armBackup(_ state: AppState) throws {
         if isDemo { return }
         let now = Date(), open = state.openSessions(now: now)
         guard let next = (Array(open.values) + [state.focusEnd(now: now)].compactMap { $0 }).min() else { return }
         // Without the date, unlike `callBack`: developers report that iOS skips some schedules that have one.
         let parts: Set<Calendar.Component> = [.hour, .minute, .second]
-        let end = max(next + 60, now + 16 * 60)
+        let end = next + 17 * 60
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
         for lock in state.locks {
             guard let until = open[lock.id], let s = lock.activitySelection else { continue }
             let minutes = max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
-            events[.init(lock.id.uuidString)] = DeviceActivityEvent(
-                applications: s.applicationTokens, categories: s.categoryTokens, webDomains: s.webDomainTokens,
-                threshold: DateComponents(hour: minutes / 60, minute: minutes % 60))
+            for extra in extraUse {
+                let total = minutes + extra
+                events[.init("\(lock.id.uuidString).\(extra)")] = DeviceActivityEvent(
+                    applications: s.applicationTokens, categories: s.categoryTokens, webDomains: s.webDomainTokens,
+                    threshold: DateComponents(hour: total / 60, minute: total % 60))
+            }
         }
-        let warning = Int(end.timeIntervalSince(next))
         try DeviceActivityCenter().startMonitoring(backup, during: DeviceActivitySchedule(
             intervalStart: calendar.dateComponents(parts, from: now), intervalEnd: calendar.dateComponents(parts, from: end), repeats: false,
-            warningTime: DateComponents(minute: warning / 60, second: warning % 60)), events: events)
+            warningTime: DateComponents(minute: 17)), events: events)
     }
 
     /// Shuts whatever is due. `source` says which callback got here, for the testers' log.
