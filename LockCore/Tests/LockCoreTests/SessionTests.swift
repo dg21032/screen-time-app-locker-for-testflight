@@ -32,9 +32,14 @@ private final class FakeIOS: AlarmCenter {
 
     // MARK: What iOS does
 
-    var running: Set<String> { Set(alarms.keys) }
-    func stop(_ names: [String]) { for n in names { alarms[n] = nil } }
+    var running: Set<String> { checkFileIsFree(); return Set(alarms.keys) }
+    func stop(_ names: [String]) { checkFileIsFree(); for n in names { alarms[n] = nil } }
+    /// iOS can take seconds to answer and may wake the background part meanwhile, which needs the file. Holding it froze the app in build 20.
+    private func checkFileIsFree() {
+        XCTAssertTrue(isFree(file), "the saved locks are held while waiting for iOS")
+    }
     func start(_ alarm: Alarm) throws {
+        checkFileIsFree()
         XCTAssertGreaterThanOrEqual(alarm.end.timeIntervalSince(alarm.start), 15 * 60, "iOS refuses shorter intervals")
         // Only what iOS is told counts: an interval already running starts at once, and any other waits for its time to come round.
         let cal = Self.calendar, at = { (d: Date, from: Date, way: Calendar.SearchDirection) in
@@ -88,6 +93,12 @@ private final class FakeIOS: AlarmCenter {
     }
     /// What covers the app: the shield only changes when Holdfast's code runs, so this is what someone really sees.
     func shutAt(_ id: UUID) -> Date? { shut.last { $0.id == id }?.at }
+}
+
+private func isFree(_ file: StateFile) -> Bool {
+    let fd = open(file.url.path + ".lock", O_CREAT | O_RDWR, 0o600)
+    defer { close(fd) }
+    return flock(fd, LOCK_EX | LOCK_NB) == 0
 }
 
 /// The whole way from opening an app to being locked out of it again, with the real rules, the real file and a fake iOS.
@@ -222,6 +233,7 @@ final class SessionTests: XCTestCase {
         XCTAssertThrowsError(try Sessions(file: ios.file, center: Refuses(), calendar: FakeIOS.calendar).open([id], minutes: 5, intention: nil, now: noon + 1))
         ios.now = noon + 2
         XCTAssertFalse(try ios.isOpen(id))
+        XCTAssertEqual(try ios.file.read().opensToday(id, now: ios.now, calendar: FakeIOS.calendar), 0, "it doesn't cost an open either")
     }
 
     func testLostAlarmsAreSetAgainAndOldOnesDropped() throws {
@@ -261,6 +273,65 @@ final class SessionTests: XCTestCase {
         try ios.open([id], 10); try ios.run(until: ios.now + 1)
         XCTAssertEqual(ios.calls, 1, "the log shows from this whether iOS runs it at all")
         XCTAssertTrue(try ios.isOpen(id))
+    }
+
+    func testAnAlarmIOSLostIsSetAgain() throws {
+        let ios = FakeIOS(now: noon + 37); ios.habits.skips = { _, _ in true } // everything set at first gets lost
+        let id = try ios.addLock(), end = try ios.open([id], 10)
+        try ios.run(until: ios.now + 2)
+        XCTAssertEqual(ios.calls, 0, "no answer")
+        ios.habits.skips = { _, _ in false }
+        XCTAssertTrue(try ios.sessions.tryAgain(now: ios.now))
+        try ios.run(until: ios.now + 1); XCTAssertEqual(ios.calls, 1, "an answer")
+        try ios.run(until: end + 3600); XCTAssertEqual(ios.shutAt(id), end)
+        XCTAssertFalse(try ios.sessions.tryAgain(now: ios.now), "nothing left to watch")
+    }
+
+    /// iOS can pause Holdfast in the middle of saving. That must not hang the background part, which can still read what's over.
+    func testAStuckSaveDoesNotStopTheLock() throws {
+        let ios = FakeIOS(now: noon), id = try ios.addLock(), end = try ios.open([id], 5)
+        let fd = open(ios.file.url.path + ".lock", O_CREAT | O_RDWR, 0o600); defer { close(fd) }
+        XCTAssertEqual(flock(fd, LOCK_EX), 0)
+        let start = Date()
+        XCTAssertThrowsError(try ios.sessions.check(now: end))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 4)
+        ios.now = end
+        XCTAssertFalse(try ios.isOpen(id))
+    }
+
+    /// The background part loads this file and iOS gives it very little memory, so it can't grow with use.
+    func testMonthsOfHeavyUseStaySmall() throws {
+        let ios = FakeIOS(now: noon), id = try ios.addLock(), history = History(directory: ios.file.url.deletingLastPathComponent())
+        var state = try ios.file.read(); let cal = FakeIOS.calendar
+        for day in 0..<100 {
+            for i in 0..<40 {
+                let now = noon + Double(day * 86400 + i * 600)
+                _ = try state.startWait(id, purpose: .open, now: now, calendar: cal)
+                if i % 2 == 0 { _ = try state.open(id, minutes: 5, intention: "check one message", now: now + 1, calendar: cal) } else { state.cancelWait(id, now: now + 1) }
+            }
+            if day % 9 == 0 || day == 99 { // someone who rarely opens Holdfast itself
+                let all = state, now = noon + Double(day * 86400 + 40 * 600)
+                try ios.file.update { $0 = all }
+                let log = try history.collect(from: ios.file, now: now)
+                state = try ios.file.read(); state.older = log
+                var kept = 0
+                for d in 0...day { for i in 0..<40 where noon + Double(d * 86400 + i * 600) + 1 > now - 30 * 86400 { kept += 1 } }
+                XCTAssertEqual(state.events.count, kept, "nothing lost or counted twice in the last 30 days")
+                XCTAssertEqual(state.opensToday(id, now: now, calendar: cal), 20, "today's opens still count")
+                XCTAssertEqual(try history.collect(from: ios.file, now: now), log)
+            }
+        }
+        XCTAssertLessThan(try Data(contentsOf: ios.file.url).count, 60_000)
+    }
+
+    func testStoppingHalfwayThroughMovingHistoryLosesNothing() throws {
+        let ios = FakeIOS(now: noon), id = try ios.addLock(), history = History(directory: ios.file.url.deletingLastPathComponent())
+        try ios.open([id], 5)
+        let later = noon + 5 * 86400, moving = try ios.file.read().finished(now: later)
+        XCTAssertEqual(moving.count, 1)
+        try history.update { $0 += moving } // and then the app was closed
+        XCTAssertEqual(try history.collect(from: ios.file, now: later), moving)
+        XCTAssertTrue(try ios.file.read().events.isEmpty)
     }
 
     /// Thousands of sessions with random trouble. Never locked early, and always locked by the first alarm that gets through.

@@ -23,7 +23,7 @@ struct FocusView: View {
                     }
                 }
                 Card {
-                    BigButton(title: "Start focus", icon: "scope") { model.startFocus(minutes: seconds / 60); dismiss() }
+                    BigButton(title: "Start focus", icon: "scope") { Task { await model.startFocus(minutes: seconds / 60) }; dismiss() }
                     Text("You can't stop it early. Don't lock anything you might need, like Maps or Messages.")
                         .font(.subheadline).foregroundStyle(Theme.signal)
                 }
@@ -150,7 +150,7 @@ struct StartFocusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let until = Model.shared.startFocus(minutes: minutes) else { return .result(dialog: "Focus couldn't start. Holdfast shows why.") }
+        guard let until = await Model.shared.startFocus(minutes: minutes) else { return .result(dialog: "Focus couldn't start. Holdfast shows why.") }
         return .result(dialog: "Everything is locked until \(until.formatted(date: .omitted, time: .shortened)).")
     }
 }

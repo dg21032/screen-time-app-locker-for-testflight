@@ -26,6 +26,8 @@ enum Engine {
         return dir
     }()
     static let file = StateFile(directory: directory)
+    /// App only, like the lessons.
+    static let history = History(directory: directory)
     /// App only. Kept apart so the extensions never load it.
     static let learning = JSONFile(directory: directory, name: "learning") {
         LearnState(earlier: try file.read().learned, now: Date(), calendar: calendar)
@@ -58,14 +60,33 @@ enum Engine {
         ManagedSettingsStore().dateAndTime.requireAutomaticDateAndTime = state.locks.isEmpty ? nil : true
     }
 
-    /// Puts right anything a missed background callback left behind. Holds the file's lock throughout, so it can't
-    /// undo a lock that's being opened at the same moment.
+    /// Puts right anything a missed background callback left behind.
     static func repair() throws {
         if let result = try? sessions.check(now: Date()) { shut(result, "Opening Holdfast") }
-        try file.update { state in
+        try settle()
+    }
+
+    /// Makes iOS match the saved state. Never while holding the file, so a background callback may change it in between.
+    /// Then it goes again, or this could take down a shield that was only just put up.
+    static func settle() throws {
+        var state = try file.read()
+        for _ in 0..<3 {
             applyShields(state)
-            try syncMonitoring(state)
+            let now = Date(), next = try file.read(), before = state
+            state = next
+            let shutNow: [Bool] = next.locks.map { next.shouldShield($0, now: now, calendar: calendar) }
+            let shutThen: [Bool] = before.locks.map { before.shouldShield($0, now: now, calendar: calendar) }
+            if next.locks == before.locks, shutNow == shutThen { break }
         }
+        try syncMonitoring(state)
+    }
+
+    private static let queue = DispatchQueue(label: "locks", qos: .userInitiated)
+
+    /// Everything in the app that asks iOS for something goes through here, one at a time. iOS can take seconds to answer,
+    /// and on the main thread that freezes the screen until iOS closes the app.
+    static func inBackground<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { done in queue.async { done.resume(with: Result(catching: work)) } }
     }
 
     // MARK: Requests from a locked app
@@ -146,10 +167,15 @@ enum Engine {
 
     /// Every callback from iOS. Which one it was only matters for the testers' log.
     static func alarm(_ name: DeviceActivityName, _ event: AlarmEvent) {
+        shared?.set(Date(), forKey: heardKey)
         // First, so it's there even if iOS stops Holdfast right after. Without "Done", it did.
         trace("Woken by \(name.rawValue.prefix(6)) \(event), \(os_proc_available_memory() / 1024) KB left")
         let result: (state: AppState, shut: [UUID: Date])
-        do { result = try sessions.alarm(name.rawValue, event, now: Date()) } catch { return trace("Failed: \(error)") }
+        do { result = try sessions.alarm(name.rawValue, event, now: Date()) } catch {
+            // The saved state can't be changed right now, but reading it is enough to lock whatever is over.
+            try? applyShields()
+            return trace("Locked without saving: \(error)")
+        }
         shut(result, name.rawValue == Sessions.backup ? "Backup (\(event))" : event == .started ? "On time" : "Later try (\(event))")
         trace("Done, \(os_proc_available_memory() / 1024) KB left")
     }
@@ -161,8 +187,21 @@ enum Engine {
         if let first = result.shut.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
     }
 
+    /// The backup is already running when it's set, so iOS should wake the background part within moments. If it doesn't, the
+    /// alarm got lost, and then it's set again while Holdfast is still allowed to run. No answer after that ends up in the log.
+    static func makeSure(since start: Date) async {
+        if isDemo { return }
+        for seconds in [2.0, 3, 5, 8] {
+            try? await Task.sleep(for: .seconds(seconds))
+            if let heard = shared?.object(forKey: heardKey) as? Date, heard >= start { return trace("iOS answered") }
+            trace("No answer from iOS, setting it again")
+            guard (try? await inBackground { try sessions.tryAgain(now: Date()) }) == true else { return }
+        }
+    }
+
     // MARK: Testers' log
 
+    private static let heardKey = "heard"
     private static let notesKey = "relocks", tracesKey = "traces"
     private static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
     /// When the last few sessions really ended. No app names, and it never leaves the phone.
@@ -209,6 +248,7 @@ enum Engine {
         store(id).clearAllSettings()
         applyShields(state)
         try syncMonitoring(state)
+        dropReminders([id])
     }
 
     // MARK: Notifications

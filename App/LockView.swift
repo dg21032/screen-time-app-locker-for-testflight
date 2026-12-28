@@ -38,7 +38,7 @@ struct LockView: View {
             .navigationTitle(lock.name)
             .sheet(isPresented: $editing) { EditorView(lock: lock) }
             .confirmationDialog("Delete \(lock.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete lock", role: .destructive) { model.attempt { try Engine.delete(id) }; dismiss() }
+                Button("Delete lock", role: .destructive) { Task { await model.ask { try Engine.delete(id) } }; dismiss() }
             }
         }
     }

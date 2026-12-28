@@ -125,7 +125,7 @@ struct OpenButton: View {
             }
             .accessibilityIdentifier("open \(lock.name)")
         case .unlocked:
-            BigButton(title: "Lock it now", icon: "lock.fill") { model.attempt { try Engine.relock(lock.id) } }
+            BigButton(title: "Lock it now", icon: "lock.fill") { Task { await model.ask { try Engine.relock(lock.id) } } }
         case .off, .idle, .waiting, .ready:
             EmptyView()
         }

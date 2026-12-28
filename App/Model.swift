@@ -18,6 +18,18 @@ struct ActiveWait: Identifiable {
     var practice = false
 }
 
+/// Keeps Holdfast running for up to half a minute after someone leaves it. iOS closes apps that don't hand it back in time.
+@MainActor
+private final class ExtraTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 @MainActor
 final class Model: ObservableObject {
     static let shared = Model()
@@ -41,13 +53,32 @@ final class Model: ObservableObject {
         reload()
     }
 
+    /// For anything that waits for iOS. The screen stays usable, and leaving Holdfast doesn't cut it off halfway.
+    @discardableResult
+    func ask<T>(_ work: @escaping () throws -> T) async -> T? {
+        let time = ExtraTime()
+        defer { time.end() }
+        do {
+            let result = try await Engine.inBackground(work)
+            reload()
+            return result
+        } catch {
+            alert("Something went wrong", error.localizedDescription)
+            reload()
+            return nil
+        }
+    }
+
     private func alert(_ title: String, _ text: String) {
         alertTitle = title
         errorText = text
     }
 
+    /// Kept here, because reading it again for every change would be slow.
+    private var older: [LogEvent] = []
+
     private func reload() {
-        do { state = try Engine.file.read() } catch { return alert("Your locks couldn't be read", error.localizedDescription) }
+        do { state = try Engine.file.read(); state.older = older } catch { return alert("Your locks couldn't be read", error.localizedDescription) }
         Friends.shared.changed()
     }
 
@@ -58,21 +89,14 @@ final class Model: ObservableObject {
         #endif
         // First, because someone who tapped the button on a locked app is waiting for this.
         takeRequest()
+        do { older = try Engine.history.collect(from: Engine.file, now: Date()) } catch { alert("Your history couldn't be read", error.localizedDescription) }
         reload()
         do { learn = try Engine.learning.read(); Reminders.refresh(learn) } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
         do { notes = try Engine.notes.read() } catch { alert("Your notes couldn't be read", error.localizedDescription) }
         Friends.shared.resume()
         guard authorized else { return }
         Engine.clearNotifications()
-        // iOS can take seconds over this, so it never holds up the screen.
-        let time = UIApplication.shared.beginBackgroundTask()
-        Task {
-            let problem = await Task.detached { () -> String? in
-                do { try Engine.repair(); return nil } catch { return error.localizedDescription }
-            }.value
-            if let problem { alert("Something went wrong", problem) }
-            UIApplication.shared.endBackgroundTask(time)
-        }
+        Task { await ask { try Engine.repair() } }
     }
 
     /// Starts the challenge someone asked for on a locked app.
@@ -118,11 +142,9 @@ final class Model: ObservableObject {
 
     /// Returns when it ends, or nil if it couldn't start.
     @discardableResult
-    func startFocus(minutes: Int) -> Date? {
+    func startFocus(minutes: Int) async -> Date? {
         if wait != nil { cancelWait() }
-        var until: Date?
-        attempt { until = try Engine.startFocus(minutes: minutes) }
-        return until
+        return await ask { try Engine.startFocus(minutes: minutes) }
     }
 
     /// The same challenge without a lock behind it.
@@ -202,9 +224,13 @@ final class Model: ObservableObject {
             path = Array(wait.lockIDs.prefix(1))
             return
         }
-        var until: Date?
-        attempt { until = try Engine.open(wait.lockIDs, minutes: minutes, intention: intention.isEmpty ? nil : intention) }
-        guard let until else { return }
+        let ids = wait.lockIDs, start = Date()
+        guard let until = await ask({ try Engine.open(ids, minutes: minutes, intention: intention.isEmpty ? nil : intention) }) else { return }
+        Task {
+            let time = ExtraTime()
+            await Engine.makeSure(since: start)
+            time.end()
+        }
         try? await Task.sleep(for: .milliseconds(400)) // let iOS take the shield down first
         if let url = wait.link.flatMap(URL.init(string:)), await UIApplication.shared.open(url) { return }
         alert("\(wait.name) is open", "Go back to the app. It locks again at \(until.formatted(date: .omitted, time: .shortened)).")
@@ -223,14 +249,10 @@ final class Model: ObservableObject {
     func save(_ lock: Lock, isNew: Bool) -> Bool {
         var saved = false
         attempt {
-            let next = try Engine.file.update {
-                if isNew { try $0.add(lock, now: Date()) } else { try $0.update(lock, now: Date()) }
-                return $0
-            }
+            try Engine.file.update { if isNew { try $0.add(lock, now: Date()) } else { try $0.update(lock, now: Date()) } }
             saved = true
-            Engine.applyShields(next)
-            try Engine.syncMonitoring(next)
         }
+        if saved { Task { await ask { try Engine.settle() } } }
         return saved
     }
 }

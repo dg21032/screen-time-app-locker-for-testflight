@@ -71,28 +71,28 @@ public struct Sessions {
     // MARK: Actions
 
     public func open(_ ids: [UUID], minutes: Int, intention: String?, now: Date) throws -> AppState {
-        let state = try file.update { state in
-            for id in ids {
-                let end = try state.open(id, minutes: minutes, intention: intention, now: now, calendar: calendar)
-                // If iOS can't promise to relock, this throws and everything stays shut.
-                try center.start(Self.ending(Self.relockName(id), at: end))
-            }
-            return state
+        let change = { (state: inout AppState) in
+            for id in ids { _ = try state.open(id, minutes: minutes, intention: intention, now: now, calendar: calendar) }
         }
+        let state = try promised(ids.map { id in (Self.relockName(id), { $0.openSessions(now: now)[id] }) }, change)
         watch(state, now: now)
         return state
     }
 
     public func startFocus(minutes: Int, now: Date) throws -> AppState {
-        let state = try file.update { state in
-            let end = try state.startFocus(minutes: minutes, now: now)
-            // If iOS can't promise to end it, this throws and nothing changes.
-            try center.start(Self.ending(Self.focus, at: end))
-            return state
-        }
+        let state = try promised([(Self.focus, { $0.focusEnd(now: now) })]) { _ = try $0.startFocus(minutes: minutes, now: now) }
         try? sync(state, now: now) // drops the alarms of sessions it cut short
         watch(state, now: now)
         return state
+    }
+
+    /// Tries the change on a copy, sets the alarms that end it, and only then saves it. So if iOS refuses, everything stays shut.
+    /// The file is never locked while waiting for iOS: it can take seconds, and the alarms it sends need the file too.
+    private func promised(_ alarms: [(name: String, end: (AppState) -> Date?)], _ change: (inout AppState) throws -> Void) throws -> AppState {
+        var copy = try file.read()
+        try change(&copy)
+        for (name, end) in alarms { if let end = end(copy) { try center.start(Self.ending(name, at: end)) } }
+        return try file.update { try change(&$0); return $0 }
     }
 
     public func relock(_ id: UUID) throws -> AppState {
@@ -112,6 +112,14 @@ public struct Sessions {
 
     private func watch(_ state: AppState, now: Date) {
         if let alarm = Self.backup(for: state, now: now) { try? center.start(alarm) }
+    }
+
+    /// Sets the backup again, for when iOS didn't call back right after it was set. False once there's nothing left to watch.
+    public func tryAgain(now: Date) throws -> Bool {
+        let state = try file.read()
+        guard Self.nextEnd(state, now: now) != nil else { return false }
+        watch(state, now: now)
+        return true
     }
 
     // MARK: Alarms

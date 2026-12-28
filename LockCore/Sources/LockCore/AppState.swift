@@ -17,7 +17,13 @@ public struct AppState: Codable, Sendable {
 
     public private(set) var locks: [Lock] = []
     public private(set) var runtime: [UUID: Runtime] = [:]
-    public private(set) var events: [LogEvent] = []
+    /// Today's and yesterday's, which the rules need. Everything older is in `History`, because this file is loaded by the
+    /// background part, and iOS stops that when it uses more than a few megabytes: a year of heavy use would take 14.
+    private var recent: [LogEvent] = []
+    /// The app fills this in from `History`. It's never saved here.
+    public var older: [LogEvent] = []
+    public var events: [LogEvent] { older + recent }
+    private enum CodingKeys: String, CodingKey { case locks, runtime, recent = "events", learnedLog, focusUntil, focusLog, startedAt, route }
     /// Newest first. Optional so state saved by earlier builds still loads.
     private var learnedLog: [Learned]?
     /// Every lock is shut until then, whatever its rule. Optional, like the log, for earlier builds.
@@ -76,7 +82,7 @@ public struct AppState: Codable, Sendable {
     }
 
     public func opensToday(_ id: UUID? = nil, now: Date, calendar: Calendar) -> Int {
-        events.filter {
+        recent.filter {
             $0.kind == .opened && (id == nil || $0.lockID == id) && calendar.isDate($0.date, inSameDayAs: now)
         }.count
     }
@@ -275,7 +281,13 @@ public struct AppState: Codable, Sendable {
     }
 
     private mutating func log(_ id: UUID, _ kind: LogEvent.Kind, minutes: Int, intention: String?, now: Date) {
-        events.append(LogEvent(date: now, lockID: id, kind: kind, minutes: minutes, intention: intention))
-        events.removeAll { $0.date < now - 400 * 86400 }
+        recent.append(LogEvent(date: now, lockID: id, kind: kind, minutes: minutes, intention: intention))
+    }
+
+    /// What can move to `History`. Two whole days stay, so no change of time zone can bring back opens already used.
+    public func finished(now: Date) -> [LogEvent] { recent.filter { $0.date < now - 48 * 3600 } }
+    public mutating func forget(_ moved: [LogEvent]) {
+        let moved = Set(moved)
+        recent.removeAll { moved.contains($0) }
     }
 }
