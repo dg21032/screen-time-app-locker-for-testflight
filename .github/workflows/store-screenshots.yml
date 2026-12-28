@@ -23,7 +23,7 @@ jobs:
           missing=""
           drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
           start() { # name of the simulator
-            id=$(xcrun simctl list devices available | grep -E "^ *$1 \(" | tail -1 | grep -oE '[0-9A-F-]{36}')
+            id=$(xcrun simctl list devices available | grep -E "^ *$1 \(" | tail -1 | grep -oE '[0-9A-F-]{36}') || id=$(xcrun simctl create "$1" "$1")
             xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
             xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
