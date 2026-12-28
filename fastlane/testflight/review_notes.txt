@@ -16,10 +16,9 @@ Optional parts:
 - Notes: PDFs and photos the person picks are read on the device with PDFKit and Vision.
 - Friends: off until the person taps Connect Game Center. It shares totals only, never which apps are locked.
 
-Holdfast Pro (from version 1.1):
+Holdfast Pro:
 - Find it in Settings > Your plan > See Holdfast Pro, or by tapping "Lock more apps" once one app is locked. Restore purchases and Redeem a code are on the same page.
 - What Pro sells is mostly Holdfast's own content: choosing lessons, reviews, the notebook, badges, note uploads and camera-counted exercises. Locking an app, focus sessions, screen time and getting out of a lock are free.
 - "Pro for life" is not sold in the app. It exists so that we can give it to someone with an offer code.
-- People who installed version 1.0 from the App Store keep everything for free.
 
 To remove everything: open a lock in Holdfast, wait 10 seconds to change it, then delete it. Screen Time access can also be turned off in Settings.

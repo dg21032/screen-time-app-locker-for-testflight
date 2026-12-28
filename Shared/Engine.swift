@@ -171,6 +171,7 @@ enum Engine {
         let now = Date()
         guard let (state, done) = try? file.update({ s in let done = s.expire(now: now); return (s, done) }) else { return }
         applyShields(state)
+        dropReminders(Array(done.keys))
         if let first = done.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
     }
 
@@ -204,6 +205,7 @@ enum Engine {
         }
         applyShields(state)
         try? armBackup(state)
+        if let first = state.openSessions(now: Date()).filter({ ids.contains($0.key) }).min(by: { $0.value < $1.value }) { remind(first.key, at: first.value, state) }
         return until
     }
 
@@ -219,12 +221,14 @@ enum Engine {
         applyShields(state)
         try? syncMonitoring(state) // drops the relocks of sessions it cut short
         try? armBackup(state)
+        dropReminders(state.locks.map(\.id))
         return until
     }
 
     static func relock(_ id: UUID) throws {
         applyShields(try file.update { $0.relock(id); return $0 })
         DeviceActivityCenter().stopMonitoring([relockName(id)])
+        dropReminders([id])
     }
 
     static func delete(_ id: UUID) throws {
@@ -243,6 +247,27 @@ enum Engine {
         content.body = "\(name) opens when you finish the challenge."
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "start", content: content, trigger: nil))
+    }
+
+    /// A warning a minute before a session ends, and one just after in case the lock didn't shut. iOS shows these on its own,
+    /// without waking Holdfast, so they don't depend on Screen Time. Tapping the second opens Holdfast, which locks it.
+    private static func remind(_ id: UUID, at end: Date, _ state: AppState) {
+        // On a schedule, the session can outlast the lock.
+        guard let lock = state.locks.first(where: { $0.id == id }), state.shouldShield(lock, now: end, calendar: calendar) else { return }
+        for (kind, title, body, date) in [("soon", "1 minute left", "\(lock.name) locks at \(end.formatted(date: .omitted, time: .shortened)).", end - 60),
+                                          ("over", "Time's up", "If \(lock.name) is still open, tap to lock it.", end + 20)] {
+            let wait = date.timeIntervalSinceNow
+            guard wait > 20 else { continue } // too soon after opening it to be useful
+            let content = UNMutableNotificationContent()
+            (content.title, content.body, content.sound) = (title, body, .default)
+            UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: "\(kind).\(id.uuidString)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+        }
+    }
+
+    private static func dropReminders(_ ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids.flatMap { ["soon.\($0.uuidString)", "over.\($0.uuidString)"] })
     }
 
     static func clearNotifications() {

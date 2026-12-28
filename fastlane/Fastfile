@@ -282,7 +282,7 @@ platform :ios do
     call, must, link = app_store_connect
     id = ENV.fetch("BUNDLE_ID")
     app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
-    version = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].find { |v| %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW].include?(v["attributes"]["appVersionState"]) }
+    version = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].find { |v| %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED].include?(v["attributes"]["appVersionState"]) }
     UI.user_error!("No version is waiting to be submitted.") unless version
     UI.user_error!("This version would go public by itself.") unless version["attributes"]["releaseType"] == "MANUAL"
     build = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/build"))["data"]
@@ -336,7 +336,10 @@ platform :ios do
     app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
     versions = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"]
     number = File.read(File.join(__dir__, "../project.yml"))[/MARKETING_VERSION: "([\d.]+)"/, 1]
-    version = versions.find { |v| v["attributes"]["appVersionState"] == "PREPARE_FOR_SUBMISSION" }
+    # A version taken back from review can be edited again, its number too.
+    open = %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY]
+    version = versions.find { |v| open.include?(v["attributes"]["appVersionState"]) }
+    version = save.("appStoreVersions", version["id"], { versionString: number })["data"] if version && version["attributes"]["versionString"] != number
     # Apple refuses this until the version before is released or taken back.
     version ||= must.(call.("Post", "v1/appStoreVersions", { data: { type: "appStoreVersions", attributes: { platform: "IOS", versionString: number, releaseType: "MANUAL" },
                                                                      relationships: { app: link.("apps", app) } } }))["data"]
@@ -351,10 +354,7 @@ platform :ios do
     save.("appStoreVersionLocalizations", page, { description: text.("store/description.txt"), keywords: text.("store/keywords.txt"),
                                                   promotionalText: text.("store/promotional_text.txt"), supportUrl: "#{pages}/SUPPORT.md" })
 
-    # A first version has nothing new to tell.
-    save.("appStoreVersionLocalizations", page, { whatsNew: text.("store/whats_new.txt") }) if versions.length > 1 || versions.none? { |v| v["id"] == version }
-
-    info = must.(call.("Get", "v1/apps/#{app}/appInfos"))["data"].find { |i| i["attributes"]["state"] == "PREPARE_FOR_SUBMISSION" }["id"]
+    info = must.(call.("Get", "v1/apps/#{app}/appInfos"))["data"].find { |i| open.include?(i["attributes"]["state"]) }["id"]
     must.(call.("Patch", "v1/appInfos/#{info}", { data: { type: "appInfos", id: info, relationships: {
       primaryCategory: link.("appCategories", "PRODUCTIVITY"), secondaryCategory: link.("appCategories", "EDUCATION")
     } } }))
