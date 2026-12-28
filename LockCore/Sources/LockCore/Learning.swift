@@ -166,6 +166,8 @@ public struct LearnState: Codable, Sendable {
             topics = last.course?.topics ?? [last.topic]
         } else if let course = Catalog.course(named: scope) {
             topics = course.topics
+        } else if scope == Catalog.anything {
+            return next(in: Catalog.all.randomElement()!.name)
         } else if let category = Catalog.category(named: scope) {
             // Random course first, so a course with more left isn't picked more often.
             let last = entries.last?.topic

@@ -15,6 +15,7 @@ public enum Catalog {
     /// Scopes a lock can use besides a name in the catalog or any topic someone types.
     public static let current = "your current course"
     public static let reviews = "your reviews"
+    public static let anything = "a random topic"
 
     public static let all: [Category] = text.split(separator: "\n\n").map { block in
         let lines = block.split(separator: "\n").map(String.init)

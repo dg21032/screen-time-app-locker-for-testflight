@@ -1,0 +1,56 @@
+import XCTest
+@testable import LockCore
+
+final class PlanTests: XCTestCase {
+    private let free = Plan(isPro: false), pro = Plan(isPro: true)
+
+    func testFreeLocksOneApp() {
+        XCTAssertTrue(free.canAddLock(having: 0)); XCTAssertFalse(free.canAddLock(having: 1)); XCTAssertTrue(pro.canAddLock(having: 9))
+        XCTAssertTrue(free.canLock(apps: 1, categories: 0, sites: 0, unchanged: false))
+        XCTAssertFalse(free.canLock(apps: 2, categories: 0, sites: 0, unchanged: false))
+        XCTAssertFalse(free.canLock(apps: 0, categories: 1, sites: 0, unchanged: false))
+        XCTAssertFalse(free.canLock(apps: 0, categories: 0, sites: 1, unchanged: false))
+        XCTAssertTrue(free.canLock(apps: 12, categories: 2, sites: 0, unchanged: true), "a lock made with Pro can still be edited")
+        XCTAssertTrue(pro.canLock(apps: 50, categories: 9, sites: 9, unchanged: false))
+    }
+    func testWhatEachChallengeNeeds() {
+        func need(_ c: Challenge, before: Challenge? = nil) -> ProFeature? { free.missing(for: c, before: before, ownNotes: ["Biology"]) }
+        XCTAssertNil(need(.timer(seconds: 30))); XCTAssertNil(need(.math(level: .hard, count: 5))); XCTAssertNil(need(.move(kind: .steps, count: 50)))
+        XCTAssertNil(need(.learn(topic: Catalog.anything, count: 1))); XCTAssertNil(need(.learn(topic: "Biology", count: 1)))
+        XCTAssertEqual(need(.learn(topic: "History", count: 1)), .topics)
+        XCTAssertEqual(need(.learn(topic: Catalog.current, count: 1)), .topics)
+        XCTAssertEqual(need(.move(kind: .squats, count: 5)), .moves)
+        XCTAssertNil(need(.learn(topic: "History", count: 4), before: .learn(topic: "History", count: 1)), "kept from before")
+        XCTAssertNil(need(.move(kind: .squats, count: 9), before: .move(kind: .squats, count: 5)))
+        XCTAssertEqual(need(.move(kind: .pushups, count: 9), before: .move(kind: .squats, count: 5)), .moves)
+        for c in [Challenge.learn(topic: "History", count: 1), .move(kind: .pushups, count: 1)] { XCTAssertNil(pro.missing(for: c, before: nil, ownNotes: [])) }
+    }
+    func testRandomLessons() {
+        var learn = LearnState()
+        for t in Catalog.courses.flatMap(\.topics) { learn.start(t, at: .advanced) }
+        var seen = Set<String>()
+        for _ in 0..<200 {
+            let next = free.next(in: Catalog.anything, learn)
+            XCTAssertEqual(next.level, .beginner)
+            seen.insert(next.course!.category)
+        }
+        XCTAssertGreaterThan(seen.count, 5, "from everywhere")
+        XCTAssertEqual(pro.next(in: Catalog.anything, learn).level, .advanced)
+    }
+    func testNotebookNotesQuestionsAndLooks() {
+        var learn = LearnState(); let day = Date(timeIntervalSince1970: 1_800_000_000)
+        for i in 0..<5 {
+            _ = learn.record(LearnEntry(date: day + Double(i), topic: "Coffee", level: .beginner, title: "\(i)", lesson: "l", question: "q", takeaway: "t", answer: "a", keyPoints: []), now: day, calendar: .current)
+        }
+        learn.hide(learn.entries[4].id)
+        XCTAssertEqual(free.notebook(learn).map(\.title), ["3", "2", "1"]); XCTAssertEqual(pro.notebook(learn).count, 4)
+        XCTAssertFalse(learn.earned.isEmpty, "badges are still counted without Pro")
+        XCTAssertTrue(free.canAddNotes(having: 0)); XCTAssertFalse(free.canAddNotes(having: 1)); XCTAssertTrue(pro.canAddNotes(having: 7))
+        XCTAssertTrue(free.canAsk(asked: 0)); XCTAssertFalse(free.canAsk(asked: 1)); XCTAssertTrue(pro.canAsk(asked: 99))
+        XCTAssertEqual(Look.allCases.filter(free.allows), [.light, .dark]); XCTAssertEqual(Look.allCases.filter(pro.allows).count, 4)
+    }
+    func testEarlierPeopleKeepEverything() {
+        XCTAssertTrue(Plan.hadItBefore(firstBuild: "18")); XCTAssertFalse(Plan.hadItBefore(firstBuild: "19"))
+        XCTAssertFalse(Plan.hadItBefore(firstBuild: "1.0"), "what Apple says in its test environment"); XCTAssertFalse(Plan.hadItBefore(firstBuild: ""))
+    }
+}
