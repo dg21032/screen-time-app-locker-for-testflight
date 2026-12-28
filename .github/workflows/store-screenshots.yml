@@ -21,7 +21,7 @@ jobs:
       - run: |
           mkdir -p shots/APP_IPHONE_61 shots/APP_IPHONE_67 shots/APP_IPHONE_DUO
           missing=""
-          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
+          drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp sharp; }
           start() { # name of the simulator
             id=$(xcrun simctl list devices available | grep -E "^ *$1 \(" | tail -1 | grep -oE '[0-9A-F-]{36}') || id=$(xcrun simctl create "$1" "$1")
             xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
@@ -29,11 +29,12 @@ jobs:
             xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
             xcrun simctl launch "$id" "$BUNDLE_ID" -demo home; sleep 15
           }
+          snap() { if [ "$1" = APP_IPHONE_DUO ]; then HINGE_DEVICE=$id tools/hinge/bin/hinge screenshot /tmp/shot.png; else xcrun simctl io "$id" screenshot /tmp/shot.png; fi; }
           take() { # folder, number and name, screen, look
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$3" -hours -tutor -look "$4"; sleep 6
             for try in 1 2 3 4 5 6; do
-              if [ "$1" = APP_IPHONE_DUO ]; then HINGE_DEVICE=$id tools/hinge/bin/hinge screenshot /tmp/shot.png; else xcrun simctl io "$id" screenshot /tmp/shot.png; fi
-              if drawn /tmp/shot.png; then sips -s format jpeg -s formatOptions 95 /tmp/shot.png --out "shots/$1/$2.jpg" >/dev/null; return; fi # Apple refuses see-through pictures
+              snap "$1"
+              if drawn /tmp/shot.png; then sleep 2; snap "$1"; sips -s format jpeg -s formatOptions 95 /tmp/shot.png --out "shots/$1/$2.jpg" >/dev/null; return; fi # Apple refuses see-through pictures
               sleep 4
             done
             missing="$missing $1/$2"
