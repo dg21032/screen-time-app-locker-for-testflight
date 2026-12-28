@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: inputs.lane == 'store'
+        continue-on-error: true # the forms can go in before the pictures exist
         uses: actions/checkout@v4
         with: { ref: store, path: store-shots }
       - uses: ruby/setup-ruby@v1
