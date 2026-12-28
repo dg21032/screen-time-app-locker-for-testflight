@@ -13,7 +13,6 @@ struct HoldfastApp: App {
         #endif
         Theme.apply()
         Store.shared.start()
-        if Store.shared.canSwitch { Troubles.shared.start() }
     }
 
     var body: some Scene {

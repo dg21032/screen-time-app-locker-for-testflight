@@ -71,6 +71,7 @@ final class Store: ObservableObject {
         }
         if found == .free, await wasEarly() { found = .early }
         if found == .free, await isTester() {
+            if !canSwitch { Troubles.shared.start() }
             canSwitch = true
             if testerPro { found = .tester }
         }
