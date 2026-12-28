@@ -116,7 +116,7 @@ struct DemoView: View {
             case "wait": challenge(.timer(seconds: 600))
             case "opening": OpeningView(name: "Social")
             case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
-                                                           stages: [.learn(topic: "History", count: 3)], practice: true))
+                                                           stages: [.learn(topic: "The printing press", count: 3)], practice: true))
             case "notes-read": NotesReaderCheck()
             case "settings": SettingsView()
             case "focus": FocusView()

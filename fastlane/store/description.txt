@@ -20,6 +20,7 @@ LEARN WHILE YOU'RE THERE
 • Reviews come back over time, with ranks and badges to earn
 
 SEE HOW IT'S GOING
+• Your screen time in hours, by day and by app. Holdfast itself never sees these numbers
 • Your week of opens and times you walked away
 • Connect with friends through Game Center to compare totals. They never see which apps you lock
 

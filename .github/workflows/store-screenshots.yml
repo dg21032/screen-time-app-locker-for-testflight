@@ -30,7 +30,7 @@ jobs:
             xcrun simctl launch "$id" "$BUNDLE_ID" -demo home; sleep 15
           }
           take() { # folder, number and name, screen, look
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$3" -tutor -look "$4"; sleep 6
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$3" -hours -tutor -look "$4"; sleep 6
             for try in 1 2 3 4 5 6; do
               if [ "$1" = APP_IPHONE_DUO ]; then HINGE_DEVICE=$id tools/hinge/bin/hinge screenshot /tmp/shot.png; else xcrun simctl io "$id" screenshot /tmp/shot.png; fi
               if drawn /tmp/shot.png; then sips -s format jpeg -s formatOptions 95 /tmp/shot.png --out "shots/$1/$2.jpg" >/dev/null; return; fi # Apple refuses see-through pictures
@@ -40,14 +40,14 @@ jobs:
           }
           for phone in "APP_IPHONE_61 iPhone 17" "APP_IPHONE_67 iPhone 17 Pro Max"; do
             folder=${phone%% *}; start "${phone#* }"
-            take $folder 1-lesson lesson dark; take $folder 2-math math dark; take $folder 3-learn learn light; take $folder 4-locks home dark
-            take $folder 5-focus focusing dark; take $folder 6-progress progress dark; take $folder 7-friends friends afternoon; take $folder 8-wait wait dark
+            take $folder 1-lesson reading dark; take $folder 2-math math dark; take $folder 3-learn learn light; take $folder 4-locks home dark
+            take $folder 5-focus focusing dark; take $folder 6-progress progress dark; take $folder 7-hours hours light; take $folder 8-friends friends afternoon; take $folder 9-wait wait dark
             xcrun simctl shutdown "$id"
           done
           start "iPhone Duo"
-          for n in "1-closed-lesson lesson dark" "2-closed-math math dark"; do take APP_IPHONE_DUO $n; done
+          for n in "1-closed-lesson reading dark" "2-closed-math math dark"; do take APP_IPHONE_DUO $n; done
           export HINGE_DEVICE=$id; tools/hinge/bin/hinge open --wait; tools/hinge/bin/hinge orient portrait; sleep 3
-          for n in "3-open-lesson lesson dark" "4-open-learn learn light" "5-open-locks home dark" "6-open-progress progress dark" "7-open-wait wait dark"; do take APP_IPHONE_DUO $n; done
+          for n in "3-open-lesson reading dark" "4-open-learn learn light" "5-open-locks home dark" "6-open-progress progress dark" "7-open-wait wait dark"; do take APP_IPHONE_DUO $n; done
           sips -g pixelWidth -g pixelHeight shots/*/*.jpg
           [ -z "$missing" ] || { echo "::error::Nothing was drawn on:$missing"; exit 1; }
       - uses: actions/upload-artifact@v4
