@@ -318,13 +318,18 @@ platform :ios do
       must.(call.("Post", "v1/appStoreReviewDetails", { data: { type: "appStoreReviewDetails", attributes: review, relationships: { appStoreVersion: link.("appStoreVersions", version) } } }))
     end
 
-    if call.("Get", "v1/apps/#{app}/appPriceSchedule")[0] == 404
+    # Apple answers with an empty schedule when no price was ever picked.
+    _, prices = call.("Get", "v1/apps/#{app}/appPriceSchedule?include=manualPrices")
+    if (prices["included"] || []).any? { |p| p["type"] == "appPrices" }
+      UI.message("Price: already chosen")
+    else
       free = must.(call.("Get", "v1/apps/#{app}/appPricePoints?filter[territory]=USA&limit=200"))["data"].find { |p| p["attributes"]["customerPrice"].to_f.zero? }["id"]
       must.(call.("Post", "v1/appPriceSchedules", {
         data: { type: "appPriceSchedules", relationships: { app: link.("apps", app), baseTerritory: link.("territories", "USA"),
                                                              manualPrices: { data: [{ type: "appPrices", id: "${free}" }] } } },
         included: [{ type: "appPrices", id: "${free}", attributes: { startDate: nil }, relationships: { appPricePoint: link.("appPricePoints", free) } }]
       }))
+      UI.message("Price: free")
     end
     if call.("Get", "v1/apps/#{app}/appAvailabilityV2")[0] == 404
       # Mainland China asks for licences that this app doesn't have. The EU asks for a trader status that the owner hasn't set yet.
