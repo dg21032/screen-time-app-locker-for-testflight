@@ -422,9 +422,13 @@ platform :ios do
     places = must.(call.("Get", "v2/appAvailabilities/#{app}/territoryAvailabilities?include=territory&limit=200"))["data"]
              .select { |t| t["attributes"]["available"] }.map { |t| t["relationships"]["territory"]["data"]["id"] }
     everywhere = { data: places.map { |t| { type: "territories", id: t } } }
-    picture = File.expand_path("../shots-pro/shots/pro.png", __dir__)
+    picture = File.expand_path("../store-shots/pro.png", __dir__)
     note = "Opens from Settings > Your plan > See Holdfast Pro, or from anything marked as part of Pro."
-    show = lambda do |type, owner, name|
+    # Puts the picture on something being sold, unless Apple already took it.
+    show = lambda do |type, owner, name, item|
+      old = call.("Get", "#{item}/appStoreReviewScreenshot")[1]["data"]
+      next if old && old["attributes"]["assetDeliveryState"]["state"] != "FAILED"
+      must.(call.("Delete", "v1/#{type}/#{old['id']}")) if old
       bytes = File.binread(picture)
       shot = make.("v1/#{type}", type, { fileName: "pro.png", fileSize: bytes.bytesize }, { name => owner })
       shot["attributes"]["uploadOperations"].each do |part|
@@ -473,7 +477,7 @@ platform :ios do
         make.("v1/subscriptionIntroductoryOffers", "subscriptionIntroductoryOffers", { duration: "ONE_WEEK", offerMode: "FREE_TRIAL", numberOfPeriods: 1 },
               { subscription: me, territory: link.("territories", t) })
       end
-      show.("subscriptionAppStoreReviewScreenshots", me, :subscription) unless call.("Get", "v1/subscriptions/#{sub}/appStoreReviewScreenshot")[1]["data"]
+      show.("subscriptionAppStoreReviewScreenshots", me, :subscription, "v1/subscriptions/#{sub}")
     end
 
     # Never offered in the app. Codes made for it give someone Pro for good.
@@ -497,7 +501,8 @@ platform :ios do
         included: [{ type: "inAppPurchasePrices", id: "${life}", attributes: { startDate: nil }, relationships: { inAppPurchaseV2: me, inAppPurchasePricePoint: link.("inAppPurchasePricePoints", point) } }]
       }))
     end
-    show.("inAppPurchaseAppStoreReviewScreenshots", me, :inAppPurchaseV2) unless call.("Get", "v2/inAppPurchases/#{life}/appStoreReviewScreenshot")[1]["data"]
+    show.("inAppPurchaseAppStoreReviewScreenshots", me, :inAppPurchaseV2, "v2/inAppPurchases/#{life}")
+    sleep 30 # Apple checks the pictures after they arrive
 
     [*must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"].map { |s| "v1/subscriptions/#{s['id']}" }, "v2/inAppPurchases/#{life}"].each do |item|
       shot = must.(call.("Get", "#{item}/appStoreReviewScreenshot"))["data"]["attributes"]

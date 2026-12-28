@@ -11,13 +11,10 @@ jobs:
     env: { BUNDLE_ID: com.dg21032.vault }
     steps:
       - uses: actions/checkout@v4
-      - if: inputs.lane == 'store'
+      - if: inputs.lane == 'store' || inputs.lane == 'pro'
         continue-on-error: true # the forms can go in before the pictures exist
         uses: actions/checkout@v4
         with: { ref: store, path: store-shots }
-      - if: inputs.lane == 'pro' # App Review wants a picture of where it's sold
-        uses: actions/checkout@v4
-        with: { ref: screenshots, path: shots-pro }
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
       - run: ruby fastlane/quietly.rb bundle exec fastlane ${{ inputs.lane }}
