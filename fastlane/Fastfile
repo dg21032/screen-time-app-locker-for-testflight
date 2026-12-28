@@ -221,6 +221,54 @@ platform :ios do
     end
   end
 
+  desc "Say which App Store forms are filled in. Saves nothing, except registering the screen time report's app ID."
+  lane :store_status do
+    call, must, link = app_store_connect
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }
+    UI.message("App: #{app['attributes'].slice('primaryLocale', 'contentRightsDeclaration', 'sku')}")
+    app = app["id"]
+    must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].each do |v|
+      UI.message("Version: #{v['attributes'].slice('platform', 'versionString', 'appStoreState', 'appVersionState', 'releaseType')} copyright #{!v['attributes']['copyright'].to_s.empty?}")
+      must.(call.("Get", "v1/appStoreVersions/#{v['id']}/appStoreVersionLocalizations"))["data"].each do |l|
+        UI.message("  #{l['attributes']['locale']}: #{l['attributes'].compact.keys}")
+        must.(call.("Get", "v1/appStoreVersionLocalizations/#{l['id']}/appScreenshotSets"))["data"].each { |x| UI.message("  shots #{x['attributes']['screenshotDisplayType']}") }
+        # A made-up type is refused, and the refusal lists the real ones.
+        call.("Post", "v1/appScreenshotSets", { data: { type: "appScreenshotSets", attributes: { screenshotDisplayType: "WHICH_ONES" }, relationships: { appStoreVersionLocalization: link.("appStoreVersionLocalizations", l["id"]) } } })
+      end
+      _, review = call.("Get", "v1/appStoreVersions/#{v['id']}/appStoreReviewDetail")
+      UI.message("  review details: #{(review.dig('data', 'attributes') || {}).reject { |_, x| x.nil? || x == '' }.keys}")
+    end
+    must.(call.("Get", "v1/apps/#{app}/appInfos?include=primaryCategory,secondaryCategory"))["data"].each do |i|
+      UI.message("Info: #{i['attributes']} #{i['relationships'].transform_values { |r| r.is_a?(Hash) ? r.dig('data', 'id') : nil }.compact}")
+      must.(call.("Get", "v1/appInfos/#{i['id']}/appInfoLocalizations"))["data"].each { |l| UI.message("  #{l['attributes']}") }
+      UI.message("  age: #{must.(call.('Get', "v1/appInfos/#{i['id']}/ageRatingDeclaration"))['data']['attributes']}")
+    end
+    code, prices = call.("Get", "v1/apps/#{app}/appPriceSchedule?include=manualPrices,baseTerritory")
+    UI.message("Prices: #{code} #{(prices['included'] || []).map { |p| p['id'] if p['type'] == 'territories' }.compact}")
+    code, there = call.("Get", "v1/apps/#{app}/appAvailabilityV2")
+    UI.message("Availability: #{code} #{there.dig('data', 'attributes')}")
+    code, access = call.("Get", "v1/apps/#{app}/accessibilityDeclarations")
+    UI.message("Accessibility: #{code} #{(access['data'] || []).map { |d| d['attributes'] }}")
+    beta = must.(call.("Get", "v1/apps/#{app}/betaAppReviewDetail"))["data"]["attributes"]
+    UI.message("TestFlight contact filled in: #{%w[contactFirstName contactLastName contactPhone contactEmail].count { |k| !beta[k].to_s.empty? }} of 4")
+
+    # The report needs Family Controls for distribution too. Only a real profile says whether Apple allows it.
+    report = "#{id}.report"
+    found = must.(call.("Get", "v1/bundleIds?filter[identifier]=#{report}"))["data"].find { |b| b["attributes"]["identifier"] == report }
+    found ||= must.(call.("Post", "v1/bundleIds", { data: { type: "bundleIds", attributes: { identifier: report, name: "Holdfast report", platform: "IOS" } } }))["data"]
+    have = must.(call.("Get", "v1/bundleIds/#{found['id']}/bundleIdCapabilities"))["data"].map { |c| c["attributes"]["capabilityType"] }
+    call.("Post", "v1/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "FAMILY_CONTROLS" }, relationships: { bundleId: link.("bundleIds", found["id"]) } } }) unless have.include?("FAMILY_CONTROLS")
+    certificate = must.(call.("Get", "v1/certificates?filter[certificateType]=DISTRIBUTION,IOS_DISTRIBUTION&limit=1"))["data"].first["id"]
+    code, profile = call.("Post", "v1/profiles", { data: { type: "profiles", attributes: { name: "Holdfast report check #{Time.now.to_i}", profileType: "IOS_APP_STORE" },
+      relationships: { bundleId: link.("bundleIds", found["id"]), certificates: { data: [{ type: "certificates", id: certificate }] } } } })
+    if code == 201
+      allowed = Base64.decode64(profile["data"]["attributes"]["profileContent"]).include?("com.apple.developer.family-controls")
+      call.("Delete", "v1/profiles/#{profile['data']['id']}")
+      UI.success("Report extension may be distributed: #{allowed}")
+    end
+  end
+
   desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."
   lane :dev do
     udids = File.readlines("../devices.txt", chomp: true).map(&:strip).reject { |l| l.empty? || l.start_with?("#") }
