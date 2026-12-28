@@ -77,7 +77,7 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MonitorExtension
   ShieldConfig:
     templates: [Extension]
-    sources: [Extensions/ShieldConfig]
+    sources: [Extensions/ShieldConfig, App/Bolt.swift, App/Looks.swift] # the drawing stays out of Monitor, which iOS gives very little memory
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.shieldconfig" } }
     info:
       path: Generated/ShieldConfig-Info.plist

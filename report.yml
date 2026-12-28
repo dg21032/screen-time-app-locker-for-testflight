@@ -5,7 +5,7 @@ targets:
   Report:
     type: extensionkit-extension
     platform: iOS
-    sources: [Extensions/Report, Shared, App/Usage.swift, App/Theme.swift, App/Spread.swift]
+    sources: [Extensions/Report, Shared, App/Bolt.swift, App/Looks.swift, App/Usage.swift, App/Theme.swift, App/Spread.swift]
     dependencies: [{ package: LockCore }]
     settings:
       base:

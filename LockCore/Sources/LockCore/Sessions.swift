@@ -2,18 +2,17 @@ import Foundation
 
 /// One schedule given to iOS, which then calls Holdfast back when it starts, `warning` minutes before it ends, when it
 /// ends, and once apps were used for some minutes.
+///
+/// iOS only gets hours and minutes, and repeats it daily. Developers report that it can skip a schedule with a date in it,
+/// and that it books a one-time schedule starting "now" for tomorrow. A repeat does no harm: it finds nothing to shut.
 public struct Alarm: Equatable, Sendable {
     /// Counts use of what a lock covers, from the moment the alarm is set.
     public struct Use: Equatable, Sendable { public let lock: Lock, minutes: [Int] }
     public let name: String, start: Date, end: Date, warning: Int
-    /// Whether iOS is told the date or only the time of day.
-    public let dated: Bool
     public let uses: [Use]
 
     /// How the times are written for iOS.
-    public func parts(_ date: Date, _ calendar: Calendar) -> DateComponents {
-        calendar.dateComponents(dated ? [.year, .month, .day, .hour, .minute, .second] : [.hour, .minute, .second], from: date)
-    }
+    public static func parts(_ date: Date, _ calendar: Calendar) -> DateComponents { calendar.dateComponents([.hour, .minute], from: date) }
 }
 
 public enum AlarmEvent: Equatable, Sendable { case started, warned, ended, used }
@@ -47,12 +46,12 @@ public struct Sessions {
     /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
     /// session ends. That way sessions can be any length, and its start relocks.
     static func ending(_ name: String, at end: Date) -> Alarm {
-        Alarm(name: name, start: end, end: end + 16 * 60, warning: 15, dated: true, uses: [])
+        Alarm(name: name, start: end, end: end + 16 * 60, warning: 15, uses: [])
     }
 
     /// Watches whatever ends first. Its warning comes at the end, and the interval goes on for long enough to count the
-    /// extra use, which also keeps it over iOS's minimum of 15 minutes. Written without the date, unlike the other alarm:
-    /// developers report that iOS skips some schedules that have one.
+    /// extra use, which also keeps it over iOS's minimum of 15 minutes. It starts a minute ago, so it's already running, and
+    /// iOS calls back right away. In the testers' log that shows whether the background part works at all.
     static func backup(for state: AppState, now: Date) -> Alarm? {
         let open = state.openSessions(now: now)
         guard let next = nextEnd(state, now: now) else { return nil }
@@ -62,7 +61,7 @@ public struct Sessions {
                 return Alarm.Use(lock: lock, minutes: extraUse.map { left + $0 })
             }
         }
-        return Alarm(name: backup, start: now, end: next + 17 * 60, warning: 17, dated: false, uses: uses)
+        return Alarm(name: backup, start: now - 60, end: next + 17 * 60, warning: 17, uses: uses)
     }
 
     private static func nextEnd(_ state: AppState, now: Date) -> Date? {

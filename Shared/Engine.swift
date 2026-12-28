@@ -3,6 +3,7 @@ import FamilyControls
 import Foundation
 import LockCore
 import ManagedSettings
+import os
 import UserNotifications
 
 /// Applies LockCore's decisions to iOS. Used by the app and every extension.
@@ -131,20 +132,26 @@ enum Engine {
                         threshold: DateComponents(hour: m / 60, minute: m % 60))
                 }
             }
-            try DeviceActivityCenter().startMonitoring(.init(alarm.name), during: schedule(alarm), events: events)
+            let schedule = DeviceActivitySchedule(intervalStart: Alarm.parts(alarm.start, calendar), intervalEnd: Alarm.parts(alarm.end, calendar),
+                                                  repeats: true, warningTime: DateComponents(minute: alarm.warning))
+            do { try DeviceActivityCenter().startMonitoring(.init(alarm.name), during: schedule, events: events) } catch {
+                trace("\(alarm.name.prefix(6)) refused: \(error)")
+                throw error
+            }
+            let next = schedule.nextInterval.map { "\(clock($0.start)) to \(clock($0.end))" } ?? "never"
+            trace("Set \(alarm.name.prefix(6)), iOS says \(next)")
         }
     }
-    static func schedule(_ alarm: Alarm) -> DeviceActivitySchedule {
-        DeviceActivitySchedule(intervalStart: alarm.parts(alarm.start, calendar), intervalEnd: alarm.parts(alarm.end, calendar), repeats: false,
-                               warningTime: DateComponents(minute: alarm.warning))
-    }
-
     private static var sessions: Sessions { Sessions(file: file, center: Schedules(), calendar: calendar) }
 
     /// Every callback from iOS. Which one it was only matters for the testers' log.
     static func alarm(_ name: DeviceActivityName, _ event: AlarmEvent) {
-        guard let result = try? sessions.alarm(name.rawValue, event, now: Date()) else { return }
+        // First, so it's there even if iOS stops Holdfast right after. Without "Done", it did.
+        trace("Woken by \(name.rawValue.prefix(6)) \(event), \(os_proc_available_memory() / 1024) KB left")
+        let result: (state: AppState, shut: [UUID: Date])
+        do { result = try sessions.alarm(name.rawValue, event, now: Date()) } catch { return trace("Failed: \(error)") }
         shut(result, name.rawValue == Sessions.backup ? "Backup (\(event))" : event == .started ? "On time" : "Later try (\(event))")
+        trace("Done, \(os_proc_available_memory() / 1024) KB left")
     }
 
     private static func shut(_ result: (state: AppState, shut: [UUID: Date]), _ source: String) {
@@ -156,12 +163,18 @@ enum Engine {
 
     // MARK: Testers' log
 
-    private static let notesKey = "relocks"
+    private static let notesKey = "relocks", tracesKey = "traces"
     private static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
     /// When the last few sessions really ended. No app names, and it never leaves the phone.
     static var relocks: [String] { shared?.stringArray(forKey: notesKey) ?? [] }
+    /// What was asked of iOS and every time it woke Holdfast. Kept apart from the state, so it's written even if that can't be read.
+    static var traces: [String] { shared?.stringArray(forKey: tracesKey) ?? [] }
+    private static func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .standard) }
     private static func note(_ text: String, _ now: Date) {
-        shared?.set(Array(([now.formatted(date: .omitted, time: .standard) + ": " + text] + relocks).prefix(8)), forKey: notesKey)
+        shared?.set(Array(([clock(now) + ": " + text] + relocks).prefix(8)), forKey: notesKey)
+    }
+    static func trace(_ text: String) {
+        shared?.set(Array(([clock(Date()) + ": " + text] + traces).prefix(24)), forKey: tracesKey)
     }
 
     // MARK: Actions

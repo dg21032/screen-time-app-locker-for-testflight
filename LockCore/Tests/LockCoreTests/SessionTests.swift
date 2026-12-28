@@ -36,7 +36,12 @@ private final class FakeIOS: AlarmCenter {
     func stop(_ names: [String]) { for n in names { alarms[n] = nil } }
     func start(_ alarm: Alarm) throws {
         XCTAssertGreaterThanOrEqual(alarm.end.timeIntervalSince(alarm.start), 15 * 60, "iOS refuses shorter intervals")
-        XCTAssertLessThan(alarm.end.timeIntervalSince(alarm.start), 24 * 3600, "a time of day would mean the wrong day")
+        // Only what iOS is told counts: an interval already running starts at once, and any other waits for its time to come round.
+        let cal = Self.calendar, at = { (d: Date, from: Date, way: Calendar.SearchDirection) in
+            cal.nextDate(after: from, matching: Alarm.parts(d, cal), matchingPolicy: .nextTime, direction: way)!
+        }
+        let end = at(alarm.end, now, .forward), start = at(alarm.start, end, .backward)
+        XCTAssertEqual(end.timeIntervalSince(alarm.end), 0, accuracy: 60, "\(alarm.name) would end at the wrong time")
         sets += 1
         alarms[alarm.name] = (alarm, sets)
         most = max(most, alarms.count)
@@ -45,10 +50,10 @@ private final class FakeIOS: AlarmCenter {
             let time = habits.ignoresSeconds && event != .used ? Date(timeIntervalSinceReferenceDate: (at.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60) : at
             for _ in 0..<(habits.twice ? 2 : 1) { queue.append(Call(at: max(time, now) + habits.late(alarm.name, event), name: alarm.name, event: event, set: sets)) }
         }
-        call(alarm.start, .started)
-        call(alarm.end - Double(alarm.warning * 60), .warned)
-        call(alarm.end, .ended)
-        if habits.inUse { for m in alarm.uses.flatMap(\.minutes) where now + Double(m * 60) < alarm.end { call(now + Double(m * 60), .used) } }
+        call(start, .started)
+        call(end - Double(alarm.warning * 60), .warned)
+        call(end, .ended)
+        if habits.inUse { for m in alarm.uses.flatMap(\.minutes) where now + Double(m * 60) < end { call(now + Double(m * 60), .used) } }
     }
 
     func run(until end: Date) throws {
@@ -238,19 +243,24 @@ final class SessionTests: XCTestCase {
         XCTAssertLessThanOrEqual(ios.most + 1 + AppState.maxWindows, 20, "with daily limits and schedules")
     }
 
-    /// iOS gets times as text-like parts, and one of the alarms leaves out the date.
+    /// iOS only gets hours and minutes, so midnight, New Year and both clock changes are where they could mean another moment.
     func testTimesSurviveBeingWrittenForIOS() throws {
-        let cal = FakeIOS.calendar
-        for (m, d, h, min) in [(12, 28, 12, 0), (12, 31, 23, 50), (3, 8, 1, 55), (11, 1, 3, 10)] { // midnight, New Year and both clock changes
-            let now = cal.date(from: DateComponents(year: 2026, month: m, day: d, hour: h, minute: min, second: 9))!
-            let ios = FakeIOS(now: now), id = try ios.addLock(), end = try ios.open([id], 15)
-            let backup = try XCTUnwrap(Sessions.backup(for: ios.file.read(), now: ios.now)), relock = Sessions.ending("relock", at: end)
-            XCTAssertEqual(cal.date(from: relock.parts(relock.start, cal)), end)
-            for alarm in [backup, relock] {
-                let read = cal.nextDate(after: alarm.start - 1, matching: alarm.parts(alarm.end, cal), matchingPolicy: .nextTime)
-                XCTAssertEqual(try XCTUnwrap(read).timeIntervalSince(alarm.end), 0, accuracy: 1, "\(alarm.name) on \(m)/\(d)")
+        for (m, d, h, min) in [(12, 28, 12, 0), (12, 28, 0, 0), (12, 31, 23, 50), (3, 8, 1, 40), (11, 1, 3, 10)] {
+            let now = FakeIOS.calendar.date(from: DateComponents(year: 2026, month: m, day: d, hour: h, minute: min, second: 9))!
+            for lost in ["none", "relock", "backup"] {
+                let ios = FakeIOS(now: now); ios.habits.skips = { name, _ in name.hasPrefix(lost) }
+                let id = try ios.addLock(), end = try ios.open([id], 15)
+                try ios.run(until: end + 3600)
+                XCTAssertEqual(ios.shutAt(id), end, "\(m)/\(d), without \(lost)")
             }
         }
+    }
+
+    func testTheBackgroundPartIsWokenRightAway() throws {
+        let ios = FakeIOS(now: noon + 37), id = try ios.addLock()
+        try ios.open([id], 10); try ios.run(until: ios.now + 1)
+        XCTAssertEqual(ios.calls, 1, "the log shows from this whether iOS runs it at all")
+        XCTAssertTrue(try ios.isOpen(id))
     }
 
     /// Thousands of sessions with random trouble. Never locked early, and always locked by the first alarm that gets through.
