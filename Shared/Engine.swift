@@ -142,7 +142,8 @@ enum Engine {
         if isDemo { return }
         let now = Date(), open = state.openSessions(now: now)
         guard let next = (Array(open.values) + [state.focusEnd(now: now)].compactMap { $0 }).min() else { return }
-        let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+        // Without the date, unlike `callBack`: developers report that iOS skips some schedules that have one.
+        let parts: Set<Calendar.Component> = [.hour, .minute, .second]
         let end = max(next + 60, now + 16 * 60)
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
         for lock in state.locks {
