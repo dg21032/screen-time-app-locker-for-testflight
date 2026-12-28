@@ -1,9 +1,9 @@
 name: CI
-# By hand only: Mac runners use up paid minutes on a private repository, and each one can be a long wait.
-# Normally one Mac tests what keeps apps locked. `full` adds three more.
+# By hand only. Everything on one Mac with one build, because the wait for a Mac is often longer than the tests.
+# TestFlight builds run the rules and the `core` tests by themselves. `full` is for changes to the layout and before the App Store.
 on:
   workflow_dispatch:
-    inputs: { full: { type: boolean, default: false, description: "Also run the slower tests and take every screenshot, for changes to the layout" } }
+    inputs: { full: { type: boolean, default: false, description: "Also run the slower tests and take every screenshot" } }
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
   rules:
@@ -13,66 +13,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test --package-path LockCore
-  tap:
-    name: ${{ matrix.part }}
+  mac:
     runs-on: xcode-27
-    timeout-minutes: 50 # some Macs take twice as long as others
+    timeout-minutes: 150 # some Macs take twice as long as others
+    permissions: { contents: read } # it runs someone else's script
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
-    strategy:
-      fail-fast: false
-      matrix: { part: "${{ fromJSON(inputs.full && '[\"core\",\"more\"]' || '[\"core\"]') }}" }
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
       - name: Check that the app keeps every entitlement
         run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
-      - name: Tap through the app in a simulator
-        run: |
-          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$id" # starts up while the app builds
-          # `core` runs these and `more` runs everything else, so a new test can't be missed.
-          core=(testTimerOpensTheLock testMathNeedsRightAnswers testLeavingCancelsTheTimer testNeverMindKeepsItLocked testMissingCameraOrAIMeansHardMathNotAFreePass testOpensRunOutAndCannotBeRaisedFreely testTheLockedAppsButtonGoesStraightToTheChallenge testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing)
-          if [ "${{ matrix.part }}" = core ]; then flag=-only-testing; else flag=-skip-testing; fi
-          tests=()
-          for t in "${core[@]}"; do tests+=("$flag:HoldfastUITests/HoldfastUITests/$t"); done
-          xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
-            -destination "id=$id" "${tests[@]}" -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO # a second try, because these Macs stall
-      - if: failure()
-        run: |
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Holdfast-*.ips 2>/dev/null | head -2); do
-            python3 - "$f" <<'PY'
-          import json, sys
-          head, body = open(sys.argv[1]).read().split("\n", 1)
-          d = json.loads(body); images = d["usedImages"]
-          print("CRASH", d.get("exception"), d.get("termination"), d.get("asi"))
-          for frame in d["threads"][d["faultingThread"]]["frames"][:25]:
-              print("CRASH ", images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
-          PY
-          done
-  build:
-    if: inputs.full
-    runs-on: xcode-27
-    timeout-minutes: 50 # some Macs take twice as long as others
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
-      - run: >
-          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
-          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - id: build
+        run: tools/tap.sh build
+      # From here a failure doesn't stop the other checks, so one run shows everything that's wrong.
       - name: Check that every part says which privacy-related APIs it uses
+        if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
           app=build/Build/Products/Debug-iphonesimulator/Holdfast.app
           if ls -R "$app" | grep -i google; then echo "::error::Google's ad code is in the app"; exit 1; fi
           for part in "$app" "$app"/PlugIns/*.appex "$app"/Extensions/*.appex; do ls "$part/PrivacyInfo.xcprivacy"; done
+      - name: Tap through what keeps apps locked
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: tools/tap.sh core
+      - name: Tap through the rest
+        if: "!cancelled() && inputs.full && steps.build.outcome == 'success'"
+        run: tools/tap.sh more
       - name: Screenshots of every screen with sample data
+        if: "!cancelled() && inputs.full && steps.build.outcome == 'success'"
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$id" -b
+          xcrun simctl uninstall "$id" "$BUNDLE_ID" || true # what the tests left behind
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Holdfast.app
-          mkdir shots
+          mkdir -p shots
           empty=""
           drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
           snap() { # a busy Mac can take a while to draw the page
@@ -108,36 +83,17 @@ jobs:
             snap "$screen-large"
           done
           if [ -n "$empty" ]; then echo "::error::Nothing was drawn on:$empty"; exit 1; fi
-      - if: always()
-        run: sips -Z 1400 shots/*.png >/dev/null
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: shots-phone, path: shots }
-  duo:
-    if: inputs.full
-    runs-on: xcode-27
-    timeout-minutes: 40
-    permissions: { contents: read } # it runs someone else's script
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       # Apple has no command for folding the simulator. This is a small script, fixed to the version that was reviewed.
       - uses: actions/checkout@v4
+        if: "!cancelled() && inputs.full && steps.build.outcome == 'success'"
         with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
-      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
-      - name: Start the simulator
+      - name: Screenshots of iPhone Duo closed, open, turned and half folded
+        if: "!cancelled() && inputs.full && steps.build.outcome == 'success'"
         run: |
-          id=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "HINGE_DEVICE=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
-      - run: >
-          xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
-          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Screenshots closed, open, turned and half folded
-        run: |
-          mkdir shots
+          xcrun simctl shutdown all # one simulator at a time
+          export HINGE_DEVICE=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$HINGE_DEVICE"
+          mkdir -p shots
           xcrun simctl bootstatus "$HINGE_DEVICE" -b
           xcrun simctl install "$HINGE_DEVICE" build/Build/Products/Debug-iphonesimulator/Holdfast.app
           dead=""
@@ -170,30 +126,20 @@ jobs:
           hinge open --wait; sleep 3; snap fold-5-open
           if [ -n "$dead" ]; then echo "::error::Holdfast wasn't running for:$dead"; exit 1; fi
       - if: failure()
-        run: |
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Holdfast-*.ips 2>/dev/null | head -2); do
-            python3 - "$f" <<'PY'
-          import json, sys
-          head, body = open(sys.argv[1]).read().split("\n", 1)
-          d = json.loads(body); images = d["usedImages"]
-          print("CRASH", d.get("exception"), d.get("termination"), d.get("asi"))
-          for frame in d["threads"][d["faultingThread"]]["frames"][:25]:
-              print("CRASH ", images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
-          PY
-          done
-      - if: always()
+        run: python3 tools/crash.py
+      - if: "!cancelled() && inputs.full"
         run: sips -Z 1400 shots/*.png >/dev/null
-      - if: always()
+      - if: "!cancelled() && inputs.full"
         uses: actions/upload-artifact@v4
-        with: { name: shots-duo, path: shots }
+        with: { name: shots, path: shots }
   save:
     if: always() && inputs.full
-    needs: [build, duo]
+    needs: mac
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: shots, merge-multiple: true }
+        with: { name: shots, path: shots }
       - name: Save screenshots to their own branch
         run: |
           git config user.name github-actions
