@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version # 27.1 and later fill the iPhone Duo's screens
-      - run: brew install xcodegen
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen))
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
       - run: ruby fastlane/quietly.rb bundle exec fastlane beta

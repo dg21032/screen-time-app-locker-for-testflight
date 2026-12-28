@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - run: brew install xcodegen && xcodegen
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
       - name: Tap through the app in a simulator
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - run: brew install xcodegen && xcodegen
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
@@ -109,12 +109,12 @@ jobs:
       # Apple has no command for folding the simulator. This is a small script, fixed to the version that was reviewed.
       - uses: actions/checkout@v4
         with: { repository: artemnovichkov/hinge, ref: 8dd901d7042e2235d94ec0476f027571147d4c10, path: tools/hinge, persist-credentials: false }
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
       - name: Start the simulator
         run: |
           id=$(xcrun simctl list devices available | grep 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "HINGE_DEVICE=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
-      - run: brew install xcodegen && xcodegen
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
