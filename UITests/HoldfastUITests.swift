@@ -367,12 +367,59 @@ final class HoldfastUITests: XCTestCase {
         app.tabBars.buttons["Locks"].tap()
         expectNothingOpen()
     }
+    func testFreePlanOffersProWhereItEnds() {
+        launch("-free", "-tutor")
+        func expectPro(_ title: String, _ line: UInt = #line) {
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5), app.debugDescription, line: line)
+            app.buttons["Not now"].tap()
+        }
+        let more = app.buttons["Lock more apps"]
+        for _ in 0..<4 where !more.isHittable { app.swipeUp() }
+        more.tap(); expectPro("Lock as much as you want")
+        app.tabBars.buttons["Train"].tap()
+        app.buttons["5 squats"].tap(); expectPro("Squats and push-ups")
+        app.buttons["Settings"].tap()
+        app.buttons["Afternoon"].tap(); expectPro("More looks")
+        XCTAssertTrue(app.buttons["Dark"].isSelected)
+        app.buttons["Done"].tap()
+        app.tabBars.buttons["Learn"].tap()
+        XCTAssertFalse(app.staticTexts["Newcomer"].exists, "ranks are part of Pro")
+        app.buttons["Teach me something"].tap()
+        XCTAssertTrue(app.buttons["ready"].waitForExistence(timeout: 10), "random lessons are free")
+        app.buttons["pick lesson"].tap()
+        tapLabel("Your current course"); expectPro("Pick what you learn")
+        app.buttons["Cancel"].tap()
+        app.buttons["Stop practising"].tap()
+        // Buying it opens everything up.
+        tapLabel("Achievements")
+        XCTAssertTrue(app.buttons["buy"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["buy"].label, "Start 7 free days")
+        app.buttons["buy"].tap()
+        XCTAssertTrue(app.staticTexts["Newcomer"].waitForExistence(timeout: 5))
+        tapLabel("Achievements")
+        XCTAssertTrue(app.staticTexts["Ranks"].waitForExistence(timeout: 5))
+    }
+    func testAdsOpenALockOrTurnIntoMath() {
+        launch("-ads"); open("Videos")
+        for watched in 1...2 {
+            app.buttons["watch"].tap()
+            XCTAssertTrue(app.staticTexts["\(watched) of 2 ads"].waitForExistence(timeout: 8))
+        }
+        app.buttons["Continue"].tap()
+        expectOpened("Videos")
+        app.terminate()
+        launch("-noads"); open("Videos")
+        app.buttons["watch"].tap()
+        XCTAssertTrue(app.buttons["Do 10 hard math problems instead"].waitForExistence(timeout: 8))
+        app.buttons["Never mind"].tap()
+        expectNothingOpen()
+    }
     func testEditorOffersEveryChallenge() {
         launch()
         let more = app.buttons["Lock more apps"]
         for _ in 0..<4 where !more.isHittable { app.swipeUp() }
         more.tap()
-        for (way, expected) in [("Math", "5 correct answers"), ("Learn", "3 correct answers"), ("Move", "10 squats")] {
+        for (way, expected) in [("Math", "5 correct answers"), ("Learn", "3 correct answers"), ("Move", "10 squats"), ("Ads", "3 ads")] {
             app.buttons["way \(way)"].tap()
             XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5), way)
         }

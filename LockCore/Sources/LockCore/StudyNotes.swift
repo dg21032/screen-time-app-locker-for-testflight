@@ -87,7 +87,11 @@ public enum NotesError: Error, Equatable, LocalizedError {
 
 public struct NotesLibrary: Codable, Sendable {
     public private(set) var all: [StudyNotes] = []
+    /// When the latest ones were added, deleted ones too. nil in libraries saved by version 1.0.
+    private var added: [Date]?
     public init() {}
+
+    public func uploads(on day: Date, calendar: Calendar) -> Int { (added ?? []).filter { calendar.isDate($0, inSameDayAs: day) }.count }
 
     public func named(_ name: String) -> StudyNotes? { all.first { $0.name == name } }
 
@@ -103,12 +107,13 @@ public struct NotesLibrary: Codable, Sendable {
         while isTaken(unique) { unique = "\(base) \(n)"; n += 1 }
         let material = StudyNotes(name: unique, parts: parts, addedAt: now)
         all.insert(material, at: 0)
+        added = (added ?? []).filter { now.timeIntervalSince($0) < 2 * 86400 } + [now]
         return material
     }
 
     private func isTaken(_ name: String) -> Bool {
         named(name) != nil || Catalog.course(ofTopic: name) != nil || Catalog.course(named: name) != nil || Catalog.category(named: name) != nil
-            || name == Catalog.current || name == Catalog.reviews
+            || name == Catalog.current || name == Catalog.reviews || name == Catalog.anything
     }
 
     public mutating func pass(_ name: String, part: Int) {

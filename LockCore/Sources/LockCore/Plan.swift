@@ -2,19 +2,20 @@ import Foundation
 
 /// What Pro adds. Each one can be the reason the Pro page opens.
 public enum ProFeature: String, CaseIterable, Identifiable, Sendable {
-    case locks, topics, notes, achievements, notebook, asking, moves, looks
+    case locks, topics, uploads, achievements, notebook, asking, moves, looks
     public var id: String { rawValue }
 }
 
 /// What someone can do with or without Pro. Only new choices are limited: whatever is already set up keeps working
 /// after Pro ends, and getting out of a lock is always free.
 public struct Plan: Equatable, Sendable {
-    public static let freeLocks = 1, freeNotes = 1, freeNotebook = 3, freeQuestions = 1
+    public static let freeLocks = 1, freeUploads = 2, freeNotebook = 3, freeQuestions = 1
     public let isPro: Bool
     public init(isPro: Bool) { self.isPro = isPro }
 
     public func canAddLock(having count: Int) -> Bool { isPro || count < Self.freeLocks }
-    public func canAddNotes(having count: Int) -> Bool { isPro || count < Self.freeNotes }
+    /// Two uploads a day, plus one for each ad watched.
+    public func canUpload(today: Int, extra: Int) -> Bool { isPro || today < Self.freeUploads || extra > 0 }
     /// `unchanged` is true if the lock covers nothing it didn't cover before.
     public func canLock(apps: Int, categories: Int, sites: Int, unchanged: Bool) -> Bool {
         isPro || unchanged || (apps <= 1 && categories == 0 && sites == 0)
@@ -33,7 +34,7 @@ public struct Plan: Equatable, Sendable {
         case .move(let kind, _):
             if case .move(kind, _)? = before { return nil }
             return allows(kind) ? nil : .moves
-        case .timer, .math: return nil
+        case .timer, .math, .ads: return nil
         }
     }
 

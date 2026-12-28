@@ -12,6 +12,7 @@ struct HoldfastApp: App {
         Demo.prepare()
         #endif
         Theme.apply()
+        Store.shared.start()
     }
 
     var body: some Scene {
@@ -39,7 +40,7 @@ struct HoldfastApp: App {
             .onChange(of: phase, initial: true) { old, _ in
                 // While the app is still sliding in, so the challenge is what appears.
                 if phase == .inactive, old != .active { model.takeRequest() }
-                if phase == .active { model.becameActive(); settings.followTheDay(); settings.dressWindows() }
+                if phase == .active { model.becameActive(); Task { await Store.shared.refresh() }; settings.followTheDay(); settings.dressWindows() }
                 if phase == .background { model.leftApp() }
             }
             .onReceive(AuthorizationCenter.shared.$authorizationStatus) { status in

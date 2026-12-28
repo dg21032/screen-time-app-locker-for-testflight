@@ -70,16 +70,22 @@ struct SettingsView: View {
     @EnvironmentObject private var model: Model
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var social = Friends.shared
+    @ObservedObject private var store = Store.shared
+    @State private var wanted: ProFeature?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
             PageBody {
                 profile
+                PlanCard()
                 Card("Look") {
-                    Segments(options: Look.allCases, selection: Binding(get: { settings.chosen }, set: settings.choose)) { $0.label }
+                    Segments(options: Look.allCases, selection: Binding(get: { settings.chosen }, set: { look in
+                        if store.plan.allows(look) { settings.choose(look) } else { wanted = .looks }
+                    })) { $0.label }
                     Text(settings.chosen.detail).font(.subheadline).foregroundStyle(Theme.dim)
                 }
+                .proSheet($wanted)
                 Card("Learning") {
                     let goal = model.learn.dailyGoal
                     Count(title: "\(goal) lesson\(goal == 1 ? "" : "s") a day", value: Binding(
@@ -127,7 +133,7 @@ struct SettingsView: View {
                 Avatar(icon: settings.profile.icon, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(settings.profile.shownName).font(.title2.weight(.semibold)).tracking(-0.4).lineLimit(1)
-                    Text("\(model.learn.rank.name), \(model.learn.points) points").font(.subheadline).foregroundStyle(Theme.dim)
+                    Text(store.plan.isPro ? "\(model.learn.rank.name), \(model.learn.points) points" : "Free plan").font(.subheadline).foregroundStyle(Theme.dim)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -155,6 +161,8 @@ struct SettingsView: View {
 enum Pages {
     private static let all = URL(string: "https://github.com/dg21032/screen-time-app-locker-for-testflight/blob/main")!
     static let privacy = all.appending(path: "PRIVACY.md"), support = all.appending(path: "SUPPORT.md")
+    /// Apple's standard terms, which apply to every app without its own.
+    static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
 }
 
 struct Avatar: View {

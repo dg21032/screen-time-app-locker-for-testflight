@@ -80,6 +80,25 @@ struct AddNotesButton: View {
     @State private var name = ""
     @State private var naming = false
     @State private var problem: String?
+    @ObservedObject private var store = Store.shared
+    /// Uploads earned with an ad and not used yet.
+    @AppStorage("extraUploads") private var extra = 0
+    @State private var limited = false
+    @State private var watching = false
+    @State private var wanted: ProFeature?
+
+    private var uploadsToday: Int { model.notes.uploads(on: Date(), calendar: .current) }
+    private var canUpload: Bool { store.plan.canUpload(today: uploadsToday, extra: extra) }
+
+    private func watchAd() {
+        (watching, problem) = (true, nil)
+        Task {
+            do {
+                if try await Ads.shared.watch() { extra += 1; choosing = true } else { problem = "The ad closed early, so it didn't count." }
+            } catch { problem = "There's no ad to show right now. Try again in a bit." }
+            watching = false
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -92,10 +111,20 @@ struct AddNotesButton: View {
                 }
                 .padding(.horizontal, 14).frame(minHeight: 54).field()
             } else {
-                BigButton(title: title, icon: "plus", prominent: prominent) { problem = nil; choosing = true }
+                BigButton(title: watching ? "Loading an ad" : title, icon: "plus", prominent: prominent) { problem = nil; if canUpload { choosing = true } else { limited = true } }
+                    .disabled(watching)
+                if !store.plan.isPro {
+                    let left = max(0, Plan.freeUploads - uploadsToday) + extra
+                    Text(left > 0 ? "\(left) upload\(left == 1 ? "" : "s") left today" : "You've used today's \(Plan.freeUploads) uploads.").font(.footnote).foregroundStyle(Theme.dim)
+                }
             }
             if let problem { Text(problem).font(.subheadline).foregroundStyle(Theme.signal) }
         }
+        .confirmationDialog("You've used today's \(Plan.freeUploads) uploads", isPresented: $limited, titleVisibility: .visible) {
+            Button("Watch an ad for one more", action: watchAd)
+            Button("Get unlimited with Pro") { wanted = .uploads }
+        }
+        .proSheet($wanted)
         .confirmationDialog("Add notes from", isPresented: $choosing) {
             Button("Photos") { photos = true }
             Button("Files") { files = true }
@@ -145,7 +174,12 @@ struct AddNotesButton: View {
     }
 
     private func save() {
-        do { added(try model.addNotes(name: name, text: text)) } catch { problem = error.localizedDescription }
+        let usesExtra = !store.plan.isPro && uploadsToday >= Plan.freeUploads
+        do {
+            let new = try model.addNotes(name: name, text: text)
+            if usesExtra { extra = max(0, extra - 1) }
+            added(new)
+        } catch { problem = error.localizedDescription }
         text = ""
     }
 }

@@ -9,6 +9,8 @@ extension LearnLevel {
 
 struct LearnTab: View {
     @EnvironmentObject private var model: Model
+    @ObservedObject private var store = Store.shared
+    @State private var wanted: ProFeature?
     @State private var search = ""
 
     var body: some View {
@@ -16,6 +18,7 @@ struct LearnTab: View {
             PageBody { if search.isEmpty { home } else { results } }
             .navigationTitle("Learn")
             .settingsButton()
+            .proSheet($wanted)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or type any topic")
             .navigationDestination(for: LearnRoute.self) { route in
                 switch route {
@@ -36,6 +39,27 @@ struct LearnTab: View {
         if let problem = Tutors.problem {
             Card { Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.signal) }
         }
+        if store.plan.isPro { continuing(learn, now) } else {
+            Card(learn.entries.isEmpty ? "Start here" : "Next lesson") {
+                Text("Something new, at random").font(.title2.weight(.semibold)).tracking(-0.4)
+                LessonButton(title: "Teach me something", scope: Catalog.anything)
+            }
+            ProCard(title: learn.earned.isEmpty ? "Pick what you learn" : "You've earned \(learn.earned.count) badge\(learn.earned.count == 1 ? "" : "s")",
+                    text: "Pro lets you choose any topic or course and shows your badges, rank and streak.", feature: learn.earned.isEmpty ? .topics : .achievements)
+        }
+        Matrix {
+            tile("Notebook", store.plan.isPro ? "\(store.plan.notebook(learn).count) saved" : "Last \(Plan.freeNotebook) lessons", "book.closed", .notebook)
+            if store.plan.isPro {
+                tile("Achievements", "\(learn.earned.count) of \(Achievement.allCases.count)", "rosette", .achievements)
+            } else {
+                Button { wanted = .achievements } label: { tileLabel("Achievements", "With Pro", "lock.fill") }.buttonStyle(Press())
+            }
+        }
+        .padding(.bottom, 22)
+        rest(learn)
+    }
+
+    @ViewBuilder private func continuing(_ learn: LearnState, _ now: Date) -> some View {
         StatusCard()
         let due = learn.due(now: now).count, next = learn.next(in: Catalog.current)
         Card(learn.entries.isEmpty ? "Start here" : "Continue") {
@@ -48,11 +72,9 @@ struct LearnTab: View {
                 LessonButton(title: "Review \(due) idea\(due == 1 ? "" : "s")", scope: Catalog.reviews, count: min(due, 5), prominent: false)
             }
         }
-        Matrix {
-            tile("Notebook", "\(learn.entries.filter { !$0.hidden }.count) saved", "book.closed", .notebook)
-            tile("Achievements", "\(learn.earned.count) of \(Achievement.allCases.count)", "rosette", .achievements)
-        }
-        .padding(.bottom, 22)
+    }
+
+    @ViewBuilder private func rest(_ learn: LearnState) -> some View {
         Card("Your notes") {
             if model.notes.all.isEmpty {
                 Text("Studying for something? Add a PDF or photos of your notes and get lessons, questions and reviews from them.").foregroundStyle(Theme.dim)
@@ -94,7 +116,9 @@ struct LearnTab: View {
     }
 
     private func tile(_ title: String, _ detail: String, _ icon: String, _ route: LearnRoute) -> some View {
-        NavigationLink(value: route) {
+        NavigationLink(value: route) { tileLabel(title, detail, icon) }.buttonStyle(Press())
+    }
+    private func tileLabel(_ title: String, _ detail: String, _ icon: String) -> some View {
             VStack(alignment: .leading, spacing: 3) {
                 Image(systemName: icon).font(.title3).foregroundStyle(Theme.mint).frame(height: 26).padding(.bottom, 12).accessibilityHidden(true)
                 Text(title).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.75)
@@ -102,18 +126,23 @@ struct LearnTab: View {
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.ink)
-        }
-        .buttonStyle(Press())
     }
 }
 
+/// Starts a lesson, or opens the Pro page if picking it needs Pro.
 struct LessonButton: View {
     @EnvironmentObject private var model: Model
+    @ObservedObject private var store = Store.shared
+    @State private var wanted: ProFeature?
     let title: String, scope: String
     var count = 1, prominent = true
     var body: some View {
-        BigButton(title: title, prominent: prominent) { model.practice(.learn(topic: scope, count: count)) }
-            .disabled(Tutors.problem != nil)
+        let allowed = store.plan.allows(topic: scope, ownNotes: model.notes.all.map(\.name))
+        BigButton(title: title, icon: allowed ? "arrow.right" : "lock.fill", prominent: prominent) {
+            if allowed { model.practice(.learn(topic: scope, count: count)) } else { wanted = .topics }
+        }
+        .disabled(allowed && Tutors.problem != nil)
+        .proSheet($wanted)
     }
 }
 
@@ -239,16 +268,17 @@ private struct TopicPage: View {
     @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
     @State private var deleting = false
+    @ObservedObject private var store = Store.shared
     let topic: String
     var body: some View {
-        let learn = model.learn, done = learn.entries.reversed().filter { $0.topic == topic && !$0.hidden }
+        let learn = model.learn, done = store.plan.notebook(learn).filter { $0.topic == topic }
         Page(title: topic) {
             Card {
                 Text(learn.isMastered(topic) ? "Mastered" : learn.level(topic).label).font(.title2.weight(.semibold)).tracking(-0.4)
                 LevelBar(steps: learn.steps(topic))
                 Text("\(LearnLevel.passes) correct lessons finish each level.").font(.subheadline).foregroundStyle(Theme.dim)
                 LessonButton(title: learn.isMastered(topic) ? "Keep learning" : "Next lesson", scope: topic)
-                if learn.steps(topic) == 0 {
+                if store.plan.isPro, learn.steps(topic) == 0 {
                     Menu("I already know the basics") {
                         ForEach(LearnLevel.allCases.dropFirst(), id: \.self) { level in
                             Button("Start at \(level.label)") { model.learning { $0.start(topic, at: level) } }
@@ -303,10 +333,11 @@ private struct NotebookPage: View {
     @State private var search = ""
     @State private var starredOnly = false
     @State private var category: String?
+    @ObservedObject private var store = Store.shared
 
     private var shown: [LearnEntry] {
-        model.learn.entries.reversed().filter { e in
-            !e.hidden && (!starredOnly || e.starred) && (category == nil || e.course?.category == category)
+        store.plan.notebook(model.learn).filter { e in
+            (!starredOnly || e.starred) && (category == nil || e.course?.category == category)
                 && (search.isEmpty || [e.title, e.takeaway, e.topic, e.lesson, e.answer].contains { $0.localizedCaseInsensitiveContains(search) })
         }
     }
@@ -319,6 +350,10 @@ private struct NotebookPage: View {
             }
             ForEach(entries) { EntryRow(entry: $0) }
                 .listRowBackground(Theme.ink).listRowSeparatorTint(Theme.line)
+            if !store.plan.isPro, model.learn.entries.count > Plan.freeNotebook {
+                ProCard(title: "Keep every lesson", text: "You've finished \(model.learn.entries.count). Pro shows them all and brings them back for review.", feature: .notebook)
+                    .listRowBackground(Theme.ink).listRowSeparator(.hidden)
+            }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Theme.ink)
         .navigationTitle("Notebook")
@@ -440,6 +475,8 @@ struct ScopePicker: View {
     @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
     @Binding var scope: String
+    @ObservedObject private var store = Store.shared
+    @State private var wanted: ProFeature?
     var heading = "Learn about"
     @State private var search = ""
 
@@ -448,6 +485,7 @@ struct ScopePicker: View {
         List {
             if typed.isEmpty {
                 Section {
+                    choice(Catalog.anything, "Anything, at random")
                     choice(Catalog.current, "Your current course")
                     choice(Catalog.reviews, "Your reviews, then new lessons")
                 }
@@ -472,13 +510,20 @@ struct ScopePicker: View {
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Theme.ink)
+        .proSheet($wanted)
         .navigationTitle(heading).navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or type any topic")
     }
 
     private func choice(_ value: String, _ title: String) -> some View {
-        Button { scope = value; dismiss() } label: {
-            HStack { Text(title).foregroundStyle(Theme.text); Spacer(); if scope == value { Image(systemName: "checkmark").fontWeight(.semibold) } }
+        let allowed = scope == value || store.plan.allows(topic: value, ownNotes: model.notes.all.map(\.name))
+        return Button { if allowed { scope = value; dismiss() } else { wanted = .topics } } label: {
+            HStack {
+                Text(title).foregroundStyle(allowed ? Theme.text : Theme.dim)
+                Spacer()
+                if scope == value { Image(systemName: "checkmark").fontWeight(.semibold) }
+                else if !allowed { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Theme.dim).accessibilityLabel("Needs Pro") }
+            }
         }
         .listRowBackground(Theme.ink).listRowSeparatorTint(Theme.line)
     }

@@ -28,18 +28,24 @@ private struct TabPage<Content: View>: View {
 struct TrainTab: View {
     @EnvironmentObject private var model: Model
     @AppStorage("mathLevel") private var level = MathLevel.medium
+    @State private var wanted: ProFeature?
+    @ObservedObject private var store = Store.shared
+
+    private func move(_ kind: MoveKind, _ count: Int) {
+        if store.plan.allows(kind) { model.practice(.move(kind: kind, count: count)) } else { wanted = .moves }
+    }
 
     var body: some View {
         TabPage(title: "Train") {
-            Text("Try a challenge before you put it on a lock.").foregroundStyle(Theme.dim).padding(.bottom, 20)
+            Text("Try a challenge before you put it on a lock.").foregroundStyle(Theme.dim).padding(.bottom, 20).proSheet($wanted)
             Card("Math") {
                 Segments(options: MathLevel.allCases, selection: $level) { $0.label }
                 BigButton(title: "5 problems") { model.practice(.math(level: level, count: 5)) }
             }
             Card("Move") {
-                BigButton(title: "Walk 30 steps", prominent: false) { model.practice(.move(kind: .steps, count: 30)) }
-                BigButton(title: "5 squats", prominent: false) { model.practice(.move(kind: .squats, count: 5)) }
-                BigButton(title: "5 push-ups", prominent: false) { model.practice(.move(kind: .pushups, count: 5)) }
+                BigButton(title: "Walk 30 steps", prominent: false) { move(.steps, 30) }
+                BigButton(title: "5 squats", prominent: false) { move(.squats, 5) }
+                BigButton(title: "5 push-ups", prominent: false) { move(.pushups, 5) }
                 Text("The camera counts squats and push-ups. Video is never saved.").font(.footnote).foregroundStyle(Theme.dim)
             }
         }

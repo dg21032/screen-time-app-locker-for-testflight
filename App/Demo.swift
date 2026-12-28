@@ -34,6 +34,7 @@ enum Demo {
                      Lock(name: "Numbers", selection: Data(), task: .math(level: .easy, count: 2)),
                      Lock(name: "Lesson", selection: Data(), task: .learn(topic: "History", count: 1)),
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
+            + (args.contains("-ads") || args.contains("-noads") ? [Lock(name: "Videos", selection: Data(), task: .ads(count: 2))] : [])
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
         // What the button on a locked app does, once while opening and once while Holdfast is already open.
         numbers = locks[1].id
@@ -113,6 +114,8 @@ struct DemoView: View {
         Group {
             switch screen {
             case "welcome": WelcomeView()
+            case "pro": ProPage(reason: .achievements)
+            case "ads": challenge(.ads(count: 3))
             case "wait": challenge(.timer(seconds: 600))
             case "opening": OpeningView(name: "Social")
             case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
@@ -139,7 +142,7 @@ struct DemoView: View {
             if screen == "settings-sheet" { model.showsSettings = true }
             model.learnPath = ["category": [.category("History")], "course": [.course("The Middle Ages")], "topic": [.topic("The Black Death")], "notebook": [.notebook],
                                "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
-            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress, "progress-end": .progress][screen] ?? .locks
+            model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "learn-free": .learn, "train": .train, "friends": .friends, "progress": .progress, "progress-end": .progress][screen] ?? .locks
         }
     }
 

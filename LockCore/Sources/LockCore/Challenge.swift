@@ -9,6 +9,7 @@ public enum Challenge: Codable, Hashable, Sendable {
     case math(level: MathLevel, count: Int)
     case learn(topic: String, count: Int)
     case move(kind: MoveKind, count: Int)
+    case ads(count: Int)
 
     /// Used when a challenge can't run (no camera access, no on-device AI), so that
     /// switching something off in Settings is never an easy way in.
@@ -20,6 +21,7 @@ public enum Challenge: Codable, Hashable, Sendable {
         case .math(_, let n): return (1...50).contains(n)
         case .learn(let topic, let n):
             return (1...20).contains(n) && !topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && topic.count <= 80
+        case .ads(let n): return (1...10).contains(n)
         case .move(let kind, let n): return kind == .steps ? (10...5000).contains(n) : (1...200).contains(n)
         }
     }

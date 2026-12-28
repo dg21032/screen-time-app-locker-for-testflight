@@ -5,6 +5,8 @@ struct HomeView: View {
     @EnvironmentObject private var model: Model
     @State private var adding = false
     @State private var focusing = false
+    @State private var wanted: ProFeature?
+    @ObservedObject private var store = Store.shared
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -18,7 +20,9 @@ struct HomeView: View {
                         ForEach(model.state.locks) { LockCard(lock: $0, now: context.date) }
                         Card {
                             if focus == nil { BigButton(title: "Start a focus session", icon: "scope", prominent: false) { focusing = true } }
-                            BigButton(title: "Lock more apps", icon: "plus", prominent: false) { adding = true }
+                            BigButton(title: "Lock more apps", icon: "plus", prominent: false) {
+                                if store.plan.canAddLock(having: model.state.locks.count) { adding = true } else { wanted = .locks }
+                            }
                         }
                     }
                 }
@@ -29,6 +33,7 @@ struct HomeView: View {
             .navigationDestination(for: UUID.self) { LockView(id: $0) }
             .sheet(isPresented: $adding) { EditorView(lock: nil) }
             .sheet(isPresented: $focusing) { FocusView() }
+            .proSheet($wanted)
         }
     }
 

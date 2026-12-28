@@ -70,6 +70,7 @@ struct ChallengeView: View {
             TimerStage(startedAt: wait.startedAt, seconds: seconds, intention: $intention, asksWhy: wait.purpose == .open, done: finish)
         case .math(let level, let count): MathStage(level: level, count: count, done: finish)
         case .learn(let topic, let count): LearnStage(scope: topic, count: count, practice: wait.practice, swap: swap, done: finish)
+        case .ads(let count): AdStage(goal: count, swap: swap, done: finish)
         case .move(.steps, let count): StepsStage(goal: count, swap: swap, done: finish)
         case .move(let kind, let count): RepsStage(kind: kind, goal: count, swap: swap, done: finish)
         }
@@ -304,6 +305,10 @@ private struct MathStage: View {
 private struct LearnStage: View {
     private enum Step: Equatable { case loading, lesson, question, judging, result(Verdict), failed }
     @EnvironmentObject private var model: Model
+    @ObservedObject private var store = Store.shared
+    @AppStorage("askedOn") private var askedOn = ""
+    @AppStorage("askedCount") private var askedCount = 0
+    @State private var wanted: ProFeature?
     let scope: String
     let count: Int
     let practice: Bool
@@ -350,6 +355,7 @@ private struct LearnStage: View {
                 .padding(.horizontal, 16).padding(.vertical, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .proSheet($wanted)
             .task(id: round) { await load() }
             .sheet(isPresented: $choosing) {
                 NavigationStack {
@@ -381,7 +387,9 @@ private struct LearnStage: View {
                 Text("Here's the lesson again. It will come back tomorrow.").font(.subheadline).opacity(0.85)
                 Text(lesson.text).lineSpacing(4)
             }
-            if let reward { rewards(reward) }
+            if let reward {
+                if store.plan.isPro { rewards(reward) } else if !reward.achievements.isEmpty { Text("You earned a badge. Holdfast Pro shows it.").foregroundStyle(Theme.dim) }
+            }
             NextButton(title: verdict.correct ? (correct >= count ? "Finish" : "Next lesson") : "Try a new lesson") {
                 if correct >= count { done() } else { round += 1 }
             }
@@ -496,14 +504,14 @@ private struct LearnStage: View {
         part = nil
         // A lock starts with one review if any is due, and the reviews scope goes through all of them.
         let scope = chosen ?? self.scope
-        if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), let old = model.learn.due(now: Date()).first {
+        if scope == Catalog.reviews || (!practice && round == 0 && chosen == nil), store.plan.isPro, let old = model.learn.due(now: Date()).first {
             assignment = .init(topic: old.topic, level: old.level)
             lesson = Lesson(title: old.title, text: old.lesson, question: old.question, takeaway: old.takeaway, keyPoints: old.keyPoints)
             reviewing = old.id
             step = .question
             return
         }
-        assignment = model.learn.next(in: scope)
+        assignment = store.plan.next(in: scope, model.learn)
         do {
             let avoid = titles + model.learn.taught(assignment.topic)
             let made: Lesson?
@@ -526,6 +534,10 @@ private struct LearnStage: View {
 
     private func ask() {
         guard let lesson, !asking.isEmpty, !thinking else { return }
+        let today = Date().formatted(.iso8601.year().month().day())
+        let asked = askedOn == today ? askedCount : 0
+        guard store.plan.canAsk(asked: asked) else { return wanted = .asking }
+        (askedOn, askedCount) = (today, asked + 1)
         let request = asking
         (asking, thinking) = ("", true)
         Task {

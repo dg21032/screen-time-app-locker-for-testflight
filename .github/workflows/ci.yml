@@ -78,7 +78,7 @@ jobs:
             for try in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "shots/$1.png"; drawn "shots/$1.png" && return; sleep 4; done
             empty="$empty $1"
           }
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end hours opening; do
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end hours opening pro ads; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours
             sleep 5
             snap "$screen"
@@ -87,6 +87,11 @@ jobs:
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours -tutor
             sleep 7
             snap "$screen"
+          done
+          for screen in home learn-free learn settings; do
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours -tutor -free
+            sleep 6
+            snap "free-$screen"
           done
           for look in light afternoon; do
             for screen in home wait lesson progress friends learn editor settings achievements-end focusing; do

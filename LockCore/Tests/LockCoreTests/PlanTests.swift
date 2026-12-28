@@ -15,7 +15,7 @@ final class PlanTests: XCTestCase {
     }
     func testWhatEachChallengeNeeds() {
         func need(_ c: Challenge, before: Challenge? = nil) -> ProFeature? { free.missing(for: c, before: before, ownNotes: ["Biology"]) }
-        XCTAssertNil(need(.timer(seconds: 30))); XCTAssertNil(need(.math(level: .hard, count: 5))); XCTAssertNil(need(.move(kind: .steps, count: 50)))
+        XCTAssertNil(need(.ads(count: 3))); XCTAssertNil(need(.timer(seconds: 30))); XCTAssertNil(need(.math(level: .hard, count: 5))); XCTAssertNil(need(.move(kind: .steps, count: 50)))
         XCTAssertNil(need(.learn(topic: Catalog.anything, count: 1))); XCTAssertNil(need(.learn(topic: "Biology", count: 1)))
         XCTAssertEqual(need(.learn(topic: "History", count: 1)), .topics)
         XCTAssertEqual(need(.learn(topic: Catalog.current, count: 1)), .topics)
@@ -45,9 +45,25 @@ final class PlanTests: XCTestCase {
         learn.hide(learn.entries[4].id)
         XCTAssertEqual(free.notebook(learn).map(\.title), ["3", "2", "1"]); XCTAssertEqual(pro.notebook(learn).count, 4)
         XCTAssertFalse(learn.earned.isEmpty, "badges are still counted without Pro")
-        XCTAssertTrue(free.canAddNotes(having: 0)); XCTAssertFalse(free.canAddNotes(having: 1)); XCTAssertTrue(pro.canAddNotes(having: 7))
+        XCTAssertTrue(free.canUpload(today: 1, extra: 0)); XCTAssertFalse(free.canUpload(today: 2, extra: 0)); XCTAssertTrue(free.canUpload(today: 2, extra: 1)); XCTAssertTrue(pro.canUpload(today: 70, extra: 0))
         XCTAssertTrue(free.canAsk(asked: 0)); XCTAssertFalse(free.canAsk(asked: 1)); XCTAssertTrue(pro.canAsk(asked: 99))
         XCTAssertEqual(Look.allCases.filter(free.allows), [.light, .dark]); XCTAssertEqual(Look.allCases.filter(pro.allows).count, 4)
+    }
+    func testUploadsAreCountedByDayEvenIfDeleted() throws {
+        var notes = NotesLibrary(), cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let text = String(repeating: "Mitochondria turn sugar and oxygen into energy for the cell. ", count: 6), day = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try notes.add(name: "One", text: text, now: day)
+        try notes.add(name: "Two", text: text, now: day)
+        notes.delete(first.id)
+        XCTAssertEqual(notes.uploads(on: day, calendar: cal), 2)
+        XCTAssertEqual(notes.uploads(on: day + 86400, calendar: cal), 0)
+        let old = try JSONDecoder().decode(NotesLibrary.self, from: Data(#"{"all":[]}"#.utf8))
+        XCTAssertEqual(old.uploads(on: day, calendar: cal), 0, "notes saved by version 1.0")
+    }
+    func testAdChallenge() throws {
+        XCTAssertTrue(Challenge.ads(count: 1).isValid); XCTAssertTrue(Challenge.ads(count: 10).isValid)
+        XCTAssertFalse(Challenge.ads(count: 0).isValid); XCTAssertFalse(Challenge.ads(count: 11).isValid)
+        XCTAssertEqual(try JSONDecoder().decode(Challenge.self, from: JSONEncoder().encode(Challenge.ads(count: 3))), .ads(count: 3))
     }
     func testEarlierPeopleKeepEverything() {
         XCTAssertTrue(Plan.hadItBefore(firstBuild: "18")); XCTAssertFalse(Plan.hadItBefore(firstBuild: "19"))

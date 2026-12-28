@@ -14,13 +14,15 @@ struct EditorView: View {
         }
     }
     private enum Way: String, CaseIterable {
-        case timer = "Wait", math = "Math", learn = "Learn", move = "Move"
+        case timer = "Wait", math = "Math", learn = "Learn", move = "Move", ads = "Ads"
+        static let offered = allCases.filter { $0 != .ads || Ads.openLocks }
         var icon: String {
             switch self {
             case .timer: "hourglass"
             case .math: "function"
             case .learn: "book.fill"
             case .move: "figure.run"
+            case .ads: "play.rectangle.fill"
             }
         }
     }
@@ -28,6 +30,7 @@ struct EditorView: View {
     private static let maxItems = 50
 
     @EnvironmentObject private var model: Model
+    @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     private let original: Lock?
     @State private var name: String
@@ -49,6 +52,8 @@ struct EditorView: View {
     @State private var opens: Int
     @State private var enabled: Bool
     @State private var picking = false
+    @State private var ads: Int
+    @State private var wanted: ProFeature?
 
     init(lock: Lock?) {
         original = lock
@@ -59,15 +64,18 @@ struct EditorView: View {
         default: break
         }
         var way = Way.timer, wait = lock?.waitSeconds ?? 60, level = MathLevel.medium, problems = 5
-        var topic = Catalog.current, questions = 3, move = MoveKind.squats, reps = 10
+        let isPro = Store.shared.plan.isPro
+        var topic = isPro ? Catalog.current : Catalog.anything, questions = 3, move = isPro ? MoveKind.squats : .steps, reps = isPro ? 10 : 100, ads = 3
         switch lock?.challenge {
         case .timer(let s): wait = s
         case .math(let l, let n): way = .math; level = l; problems = n
         case .learn(let t, let n): way = .learn; topic = t; questions = n
         case .move(let k, let n): way = .move; move = k; reps = n
+        case .ads(let n): way = .ads; ads = n
         case nil: break
         }
         _way = State(initialValue: way)
+        _ads = State(initialValue: ads)
         _level = State(initialValue: level)
         _problems = State(initialValue: problems)
         _topic = State(initialValue: topic)
@@ -101,6 +109,16 @@ struct EditorView: View {
     private var tooMany: Bool {
         selection.applicationTokens.count > Self.maxItems || selection.webDomainTokens.count > Self.maxItems
     }
+    /// What this lock would need Pro for.
+    private var needs: ProFeature? {
+        let before = original?.activitySelection
+        let unchanged = before.map {
+            selection.applicationTokens.isSubset(of: $0.applicationTokens) && selection.categoryTokens.isSubset(of: $0.categoryTokens)
+                && selection.webDomainTokens.isSubset(of: $0.webDomainTokens)
+        } ?? false
+        if !store.plan.canLock(apps: selection.applicationTokens.count, categories: selection.categoryTokens.count, sites: selection.webDomainTokens.count, unchanged: unchanged) { return .locks }
+        return store.plan.missing(for: challenge, before: original?.challenge, ownNotes: model.notes.all.map(\.name))
+    }
     private var canSave: Bool {
         itemCount > 0 && !tooMany && challenge.isValid
     }
@@ -111,6 +129,7 @@ struct EditorView: View {
         case .math: .math(level: level, count: problems)
         case .learn: .learn(topic: topic.trimmingCharacters(in: .whitespacesAndNewlines), count: questions)
         case .move: .move(kind: move, count: reps)
+        case .ads: .ads(count: ads)
         }
     }
 
@@ -143,6 +162,7 @@ struct EditorView: View {
                     .buttonStyle(Press())
                     TextField("", text: $name, prompt: Text("Name (optional)").foregroundStyle(Theme.dim))
                         .padding(.horizontal, 14).frame(minHeight: 54).field()
+                    if needs == .locks { note("Holdfast locks 1 app for free. Pro locks as many apps, categories and websites as you want.").foregroundStyle(Theme.signal) }
                     if tooMany {
                         note("iPhone allows 50 apps per lock. Pick a whole category, or split them across locks.").foregroundStyle(Theme.danger)
                     }
@@ -197,6 +217,7 @@ struct EditorView: View {
             .navigationTitle(original == nil ? "New lock" : "Edit lock")
             .navigationBarTitleDisplayMode(.inline)
             .familyActivityPicker(isPresented: $picking, selection: $selection)
+            .proSheet($wanted)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
             .alert("Can't save this lock", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
@@ -215,7 +236,7 @@ struct EditorView: View {
                                      : "You can save once. Another change takes another \(AppState.editWaitSeconds)-second wait.")
                     .font(.footnote).foregroundStyle(Theme.dim)
             }
-            BigButton(title: "Save", icon: "checkmark", action: save).disabled(!canSave)
+            BigButton(title: needs == nil ? "Save" : "Save with Pro", icon: "checkmark") { if let needs { wanted = needs } else { save() } }.disabled(!canSave)
         }
         .padding(16)
         .background(Theme.ink)
@@ -225,13 +246,13 @@ struct EditorView: View {
     private func note(_ text: String) -> some View { Text(text).font(.footnote).foregroundStyle(Theme.dim) }
 
     private var ways: some View {
-        Matrix(columns: 4) {
-            ForEach(Way.allCases, id: \.self) { option in
+        Matrix(columns: Way.offered.count) {
+            ForEach(Way.offered, id: \.self) { option in
                 let on = way == option
                 Button { way = option } label: {
                     VStack(spacing: 8) {
                         Image(systemName: option.icon).font(.title3).frame(minHeight: 24)
-                        Text(option.rawValue).font(.subheadline.weight(.semibold))
+                        Text(option.rawValue).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity, minHeight: 78)
                     .foregroundStyle(on ? Theme.onAccent : Theme.text)
@@ -259,7 +280,7 @@ struct EditorView: View {
                 HStack(spacing: 12) {
                     Text("Topic").foregroundStyle(Theme.dim)
                     Spacer()
-                    Text(topic == Catalog.current ? "Current course" : topic == Catalog.reviews ? "Reviews" : topic).fontWeight(.medium)
+                    Text(topic == Catalog.current ? "Current course" : topic == Catalog.reviews ? "Reviews" : topic == Catalog.anything ? "Random" : topic).fontWeight(.medium)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.dim).accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 54).field()
@@ -277,6 +298,8 @@ struct EditorView: View {
             .onChange(of: move) { reps = move == .steps ? 100 : 10 }
             if move == .steps { Count(title: "\(reps) steps", value: $reps, range: 10...5000, step: 10) }
             else { Count(title: "\(reps) \(move == .squats ? "squats" : "push-ups")", value: $reps, range: 1...200) }
+        case .ads:
+            Count(title: "\(ads) ad\(ads == 1 ? "" : "s")", value: $ads, range: 1...10)
         }
     }
 
@@ -286,6 +309,7 @@ struct EditorView: View {
         case .math: "A wrong answer costs a point and a pause, and brings a new problem."
         case .learn: Tutors.problem.map { $0 + " Until then, this lock asks 10 hard math problems." }
             ?? "An AI on your phone teaches you something, then checks what you understood."
+        case .ads: "Each one has to play to the end. If there's no ad to show, you get 10 hard math problems."
         case .move: move == .steps ? "Counted by your phone's motion sensor." : "Counted by the front camera. Video is never saved."
         }
     }
