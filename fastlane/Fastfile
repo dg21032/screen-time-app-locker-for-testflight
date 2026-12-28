@@ -499,6 +499,10 @@ platform :ios do
     end
     show.("inAppPurchaseAppStoreReviewScreenshots", me, :inAppPurchaseV2) unless call.("Get", "v2/inAppPurchases/#{life}/appStoreReviewScreenshot")[1]["data"]
 
+    [*must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"].map { |s| "v1/subscriptions/#{s['id']}" }, "v2/inAppPurchases/#{life}"].each do |item|
+      shot = must.(call.("Get", "#{item}/appStoreReviewScreenshot"))["data"]["attributes"]
+      UI.message("#{item} picture: #{shot['assetDeliveryState']} #{shot['imageAsset']&.slice('width', 'height')}")
+    end
     must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"].each do |s|
       at = must.(call.("Get", "v1/subscriptions/#{s['id']}/prices?include=subscriptionPricePoint,territory&limit=200"))
       home = at["data"].find { |p| p["relationships"]["territory"]["data"]["id"] == "USA" }["relationships"]["subscriptionPricePoint"]["data"]["id"]
