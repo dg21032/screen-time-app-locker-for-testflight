@@ -399,18 +399,13 @@ final class HoldfastUITests: XCTestCase {
         tapLabel("Achievements")
         XCTAssertTrue(app.staticTexts["Ranks"].waitForExistence(timeout: 5))
     }
-    func testAdsOpenALockOrTurnIntoMath() {
+    /// Locks made in the one test build that offered ads still have a way to open.
+    func testAnAdLockTurnsIntoMathWithoutAds() {
         launch("-ads"); open("Videos")
-        for watched in 1...2 {
-            app.buttons["watch"].tap()
-            XCTAssertTrue(app.staticTexts["\(watched) of 2 ads"].waitForExistence(timeout: 8))
-        }
-        app.buttons["Continue"].tap()
-        expectOpened("Videos")
-        app.terminate()
-        launch("-noads"); open("Videos")
-        app.buttons["watch"].tap()
-        XCTAssertTrue(app.buttons["Do 10 hard math problems instead"].waitForExistence(timeout: 8))
+        let swap = app.buttons["Do 10 hard math problems instead"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 8))
+        swap.tap()
+        XCTAssertTrue(app.staticTexts["score"].waitForExistence(timeout: 5))
         app.buttons["Never mind"].tap()
         expectNothingOpen()
     }
@@ -419,10 +414,11 @@ final class HoldfastUITests: XCTestCase {
         let more = app.buttons["Lock more apps"]
         for _ in 0..<4 where !more.isHittable { app.swipeUp() }
         more.tap()
-        for (way, expected) in [("Math", "5 correct answers"), ("Learn", "3 correct answers"), ("Move", "10 squats"), ("Ads", "3 ads")] {
+        for (way, expected) in [("Math", "5 correct answers"), ("Learn", "3 correct answers"), ("Move", "10 squats")] {
             app.buttons["way \(way)"].tap()
             XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5), way)
         }
+        XCTAssertFalse(app.buttons["way Ads"].exists, "no ads in this version")
         app.buttons["way Learn"].tap()
         tapLabel("Current course")
         XCTAssertTrue(app.navigationBars["Learn about"].waitForExistence(timeout: 5))

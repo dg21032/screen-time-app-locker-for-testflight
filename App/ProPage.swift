@@ -19,7 +19,7 @@ extension ProFeature {
         switch self {
         case .locks: "Any number of apps, categories and websites"
         case .topics: "Every topic and course, up to Expert"
-        case .uploads: "No daily limit and no ads"
+        case .uploads: Ads.available ? "No daily limit and no ads" : "No daily limit"
         case .achievements: "Ranks, streaks and \(Achievement.allCases.count) badges"
         case .notebook: "Your full notebook, with reviews so it sticks"
         case .asking: "Unlimited questions about your lessons"

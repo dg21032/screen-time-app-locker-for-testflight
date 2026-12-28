@@ -65,6 +65,7 @@ jobs:
       - name: Check that every part says which privacy-related APIs it uses
         run: |
           app=build/Build/Products/Debug-iphonesimulator/Holdfast.app
+          if ls -R "$app" | grep -i google; then echo "::error::Google's ad code is in the app"; exit 1; fi
           for part in "$app" "$app"/PlugIns/*.appex "$app"/Extensions/*.appex; do ls "$part/PrivacyInfo.xcprivacy"; done
       - name: Screenshots of every screen with sample data
         run: |
@@ -78,7 +79,7 @@ jobs:
             for try in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "shots/$1.png"; drawn "shots/$1.png" && return; sleep 4; done
             empty="$empty $1"
           }
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end hours opening pro ads; do
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end hours opening pro; do
             xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours
             sleep 5
             snap "$screen"

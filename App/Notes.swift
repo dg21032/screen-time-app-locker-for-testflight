@@ -121,9 +121,9 @@ struct AddNotesButton: View {
             if let problem { Text(problem).font(.subheadline).foregroundStyle(Theme.signal) }
         }
         .confirmationDialog("You've used today's \(Plan.freeUploads) uploads", isPresented: $limited, titleVisibility: .visible) {
-            Button("Watch an ad for one more", action: watchAd)
+            if Ads.available { Button("Watch an ad for one more", action: watchAd) }
             Button("Get unlimited with Pro") { wanted = .uploads }
-        }
+        } message: { Text("You get \(Plan.freeUploads) more tomorrow.") }
         .proSheet($wanted)
         .confirmationDialog("Add notes from", isPresented: $choosing) {
             Button("Photos") { photos = true }

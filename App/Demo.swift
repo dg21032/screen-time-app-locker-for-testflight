@@ -34,7 +34,7 @@ enum Demo {
                      Lock(name: "Numbers", selection: Data(), task: .math(level: .easy, count: 2)),
                      Lock(name: "Lesson", selection: Data(), task: .learn(topic: "History", count: 1)),
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
-            + (args.contains("-ads") || args.contains("-noads") ? [Lock(name: "Videos", selection: Data(), task: .ads(count: 2))] : [])
+            + (args.contains("-ads") ? [Lock(name: "Videos", selection: Data(), task: .ads(count: 2))] : [])
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
         // What the button on a locked app does, once while opening and once while Holdfast is already open.
         numbers = locks[1].id

@@ -1,0 +1,13 @@
+# Video ads through Google AdMob, planned for version 1.2. Left out unless WITH_ADS=YES: Google's code isn't in the app at all then.
+packages:
+  GoogleMobileAds: { url: "https://github.com/googleads/swift-package-manager-google-mobile-ads.git", exactVersion: 13.13.0 }
+targets:
+  Holdfast:
+    dependencies: [{ package: GoogleMobileAds }]
+    info:
+      properties:
+        # Google's public test ads. The owner's own IDs go here before ads are released.
+        GADApplicationIdentifier: ca-app-pub-3940256099942544~1458002511
+        AdUnit: ca-app-pub-3940256099942544/1712485313
+        AdLocks: "YES" # NO takes away ads as a way to open a lock
+        SKAdNetworkItems: [{ SKAdNetworkIdentifier: cstr6suwn9.skadnetwork }]

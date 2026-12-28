@@ -1,5 +1,6 @@
-import GoogleMobileAds
 import SwiftUI
+#if canImport(GoogleMobileAds)
+import GoogleMobileAds
 import UIKit
 import UserMessagingPlatform
 
@@ -8,6 +9,7 @@ import UserMessagingPlatform
 @MainActor
 final class Ads: NSObject, FullScreenContentDelegate {
     static let shared = Ads()
+    static let available = true
     /// Lets a build leave out ads as a way to open a lock.
     static let openLocks = Bundle.main.object(forInfoDictionaryKey: "AdLocks") as? String != "NO"
     enum Problem: Error { case unavailable, busy }
@@ -75,6 +77,17 @@ final class Ads: NSObject, FullScreenContentDelegate {
     }
 }
 
+#else
+/// Stands in when the app is built without ads.
+@MainActor
+final class Ads {
+    static let shared = Ads()
+    static let available = false, openLocks = false
+    enum Problem: Error { case unavailable }
+    func watch() async throws -> Bool { throw Problem.unavailable }
+}
+#endif
+
 /// Opens a lock after a number of ads.
 struct AdStage: View {
     let goal: Int
@@ -83,13 +96,13 @@ struct AdStage: View {
     @State private var watched = 0
     @State private var watching: Task<Void, Never>?
     @State private var note: String?
-    @State private var failed = false
+    @State private var failed = !Ads.available
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if failed {
-                SwapOffer(reason: "There's no ad to show right now.", swap: swap).padding(-16)
-                BigButton(title: "Try again", prominent: false, action: watch)
+                SwapOffer(reason: Ads.available ? "There's no ad to show right now." : "This version of Holdfast has no ads.", swap: swap).padding(-16)
+                if Ads.available { BigButton(title: "Try again", prominent: false, action: watch) }
             } else {
                 Pips(filled: watched, total: goal, color: Theme.signal)
                 Text("\(watched) of \(goal) ads").font(.system(size: 44, weight: .semibold)).tracking(-1.4).monospacedDigit().accessibilityIdentifier("ads")
