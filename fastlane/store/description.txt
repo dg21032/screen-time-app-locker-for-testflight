@@ -1,6 +1,6 @@
 Holdfast makes opening a distracting app take effort.
 
-Pick the apps, categories or websites that pull you in, then choose what it takes to open them. Leave halfway and the app stays locked.
+Pick what pulls you in, then choose what it takes to open it. Leave halfway and the app stays locked.
 
 FOUR WAYS TO OPEN AN APP
 • Learn: take a short lesson, then answer a question about it
@@ -26,6 +26,20 @@ SEE HOW IT'S GOING
 
 MADE FOR EVERY IPHONE
 Holdfast fills both screens of iPhone Duo and keeps your place when you fold it. Choose a light, dark or warm afternoon look, or let it follow the day.
+
+FREE, OR HOLDFAST PRO
+Free: lock 1 app, open it with a wait, math, steps or random lessons, and upload notes twice a day. Focus sessions, Friends and your screen time are always free.
+Pro adds:
+• Unlimited apps, categories and websites
+• Squats and push-ups
+• Any topic or course, at every level
+• Unlimited note uploads and questions about your lessons
+• Your full notebook, reviews, ranks, streaks and badges
+• The afternoon look, and one that follows the day
+
+Pro is $5.99 a month or $39.99 a year in the US, with 7 days free for new subscribers. Prices vary by country. It's charged to your Apple account and renews by itself unless you cancel at least a day before the period ends. You can manage or cancel it in your Apple account settings.
+Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacy policy: https://github.com/dg21032/screen-time-app-locker-for-testflight/blob/main/PRIVACY.md
 
 PRIVATE
 There's no account, ads or tracking. Your locks, notes and answers stay on your iPhone. Friends only see totals, and only if you turn it on.
