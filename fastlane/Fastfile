@@ -310,6 +310,23 @@ platform :ios do
     UI.success("Sent to App Review: #{sent['attributes']['state']}")
   end
 
+  desc "Take the waiting version back from App Review. Only when the owner says so."
+  lane :withdraw do
+    call, must, link = app_store_connect
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    sent = must.(call.("Get", "v1/reviewSubmissions?filter[app]=#{app}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES"))["data"]
+    UI.user_error!("Expected 1 submission, found #{sent.length}.") unless sent.length == 1
+    must.(call.("Patch", "v1/reviewSubmissions/#{sent.first['id']}", { data: { type: "reviewSubmissions", id: sent.first["id"], attributes: { canceled: true } } }))
+    state = nil
+    20.times do
+      state = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].map { |v| v["attributes"].values_at("versionString", "appVersionState") }
+      break if state.none? { |_, x| %w[WAITING_FOR_REVIEW IN_REVIEW].include?(x) }
+      sleep 5
+    end
+    UI.success("Versions now: #{state}")
+  end
+
   desc "Fill in the App Store forms from fastlane/store and upload the screenshots. Doesn't submit anything."
   lane :store do
     call, must, link = app_store_connect
