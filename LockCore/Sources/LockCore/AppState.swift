@@ -98,7 +98,7 @@ public struct AppState: Codable, Sendable {
         guard focusEnd(now: now) == nil else { throw LockError.focusing }
         guard locks.contains(where: \.enabled) else { throw LockError.nothingToFocus }
         let length = min(max(minutes, Self.focusRange.lowerBound), Self.focusRange.upperBound)
-        let until = now + TimeInterval(length * 60)
+        let until = Self.onTheMinute(now + TimeInterval(length * 60))
         focusUntil = until
         for id in locks.map(\.id) {
             runtime[id]?.request = nil
@@ -224,6 +224,12 @@ public struct AppState: Codable, Sendable {
         runtime[id]?.request = nil
     }
 
+    /// iOS seems to look at its alarms once a minute and to ignore the seconds, so one set for 3:42:37 may come at 3:42:00, when
+    /// the session isn't over. Everything therefore ends on a whole minute, up to 59 seconds later than asked.
+    static func onTheMinute(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.up) * 60)
+    }
+
     /// Uses a finished wait to open the lock. Returns when it relocks.
     public mutating func open(_ id: UUID, minutes: Int, intention: String?, now: Date, calendar: Calendar) throws -> Date {
         guard focusEnd(now: now) == nil else { throw LockError.focusing }
@@ -234,7 +240,7 @@ public struct AppState: Codable, Sendable {
             throw LockError.tooManyUnlocked
         }
         let length = min(max(1, minutes), lock.maxSessionMinutes)
-        let until = now + TimeInterval(length * 60)
+        let until = Self.onTheMinute(now + TimeInterval(length * 60))
         runtime[id]?.request = nil
         runtime[id]?.unlockedUntil = until
         log(id, .opened, minutes: length, intention: intention, now: now)

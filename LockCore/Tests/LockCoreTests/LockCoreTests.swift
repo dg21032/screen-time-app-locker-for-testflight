@@ -148,6 +148,15 @@ final class LockCoreTests: XCTestCase {
         }
         XCTAssertThrowsError(try s.startWait(l.id, purpose: .open, now: at(16), calendar: cal))
     }
+    func testSessionsEndOnAWholeMinute() throws {
+        for seconds in [0.0, 1, 37, 59.9] {
+            var (s, l) = try make()
+            try s.startWait(l.id, purpose: .open, now: at(12) + seconds, calendar: cal)
+            let end = try s.open(l.id, minutes: 5, intention: nil, now: at(12, 1) + seconds, calendar: cal)
+            XCTAssertEqual(end, seconds == 0 ? at(12, 6) : at(12, 7), "never shorter than asked")
+            XCTAssertEqual(s.expire(now: end).count, 1, "an alarm that ignores seconds comes at the right moment")
+        }
+    }
     func testAnyAlarmShutsOnlyWhatIsDue() throws {
         var (s, l) = try make()
         let other = Lock(name: "Other", selection: Data([2]), waitSeconds: 60)
