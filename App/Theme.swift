@@ -281,7 +281,7 @@ struct LockIcon: View {
         if let s = lock?.activitySelection, !(s.applicationTokens.isEmpty && s.categoryTokens.isEmpty && s.webDomainTokens.isEmpty) {
             AppIcons(selection: s, limit: limit)
         } else {
-            Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Theme.mint)
+            BoltMark(posts: Theme.mint, bar: Theme.signal).padding(6)
                 .frame(width: 30, height: 30).background(Theme.fill, in: Theme.shape).accessibilityHidden(true)
         }
     }

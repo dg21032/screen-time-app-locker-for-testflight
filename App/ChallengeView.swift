@@ -146,7 +146,7 @@ private struct TimerStage: View {
             Spread(spacing: 22, balances: false) {
                 TimelineView(.periodic(from: startedAt, by: 1)) { breath(now: $0.date) }
                     .frame(maxWidth: .infinity)
-                    // Bent like a laptop, the circle gets the top half and the rest sits below the fold.
+                    // Bent like a laptop, the lock gets the top half and the rest sits below the fold.
                     .frame(minHeight: room.tableTop.map { max(0, $0 - 28) })
                 VStack(spacing: 22) {
                     if finished { NextButton(title: "Continue", action: done) }
@@ -174,34 +174,26 @@ private struct TimerStage: View {
     }
 
     private func breath(now: Date) -> some View {
-        let elapsed = max(0, now.timeIntervalSince(startedAt))
-        return ZStack {
-            // Each layer moves a little after the one inside it, like a slow swell.
-            ForEach(0..<4, id: \.self) { i in
-                Circle()
-                    .fill(RadialGradient(colors: [Theme.mint.opacity(0.10), Theme.accent.opacity(0.42 - Double(i) * 0.08)],
-                                         center: .center, startRadius: 0, endRadius: 150))
-                    .frame(width: 150 + CGFloat(i) * 46, height: 150 + CGFloat(i) * 46)
-                    .scaleEffect(reduceMotion ? 0.9 : inhaling ? 1 : 0.66)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: Self.breathSeconds).delay(Double(i) * 0.14), value: inhaling)
-            }
-            Circle().stroke(Theme.line, lineWidth: 2).padding(1)
-            Circle().trim(from: 0, to: finished ? 1 : min(1, elapsed / Double(max(1, seconds))))
-                .stroke(finished ? Theme.signal : Theme.mint, style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(1)
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: elapsed)
+        let elapsed = max(0, now.timeIntervalSince(startedAt)), share = min(1, elapsed / Double(max(1, seconds)))
+        return VStack(spacing: 22) {
+            // The bolt draws back as you breathe in and settles as you breathe out. It only opens all the way at the end.
+            BoltMark(slid: finished ? 1 : reduceMotion ? share * 0.8 : inhaling ? 0.62 : 0, posts: finished ? Theme.mint : Theme.accent, bar: Theme.signal)
+                .animation(finished ? .snappy(duration: 0.5) : reduceMotion ? nil : .easeInOut(duration: Self.breathSeconds), value: finished ? 2 : inhaling ? 1 : 0)
+                .frame(width: 210, height: 210)
             VStack(spacing: 4) {
                 if finished {
-                    Text("Done").font(.system(size: 44, weight: .medium)).tracking(-1).foregroundStyle(Theme.signal)
+                    Text("Done").font(.system(size: 34, weight: .medium)).tracking(-0.8).foregroundStyle(Theme.signal)
                 } else {
                     Text(inhaling ? "Breathe in" : "Breathe out").font(.title2.weight(.medium))
                         .id(inhaling).transition(.opacity)
                         .animation(.easeInOut(duration: 0.8), value: inhaling)
-                    Text(countdown(to: readyAt, now: now)).font(.title3).monospacedDigit().foregroundStyle(Theme.text.opacity(0.8))
+                    Text(countdown(to: readyAt, now: now)).font(.title3).monospacedDigit().foregroundStyle(Theme.dim)
                 }
             }
+            .frame(minHeight: 62)
+            Bar(value: finished ? 1 : share, color: finished ? Theme.signal : Theme.mint).animation(.linear(duration: 1), value: elapsed)
         }
-        .frame(width: 310, height: 310)
+        .frame(maxWidth: 310)
         .task {
             // In for four seconds, out for four, until the time is up.
             while !Task.isCancelled, !finished {
@@ -680,6 +672,25 @@ private struct BigCount: View {
         }
         .animation(.easeOut(duration: 0.25), value: count)
         .sensoryFeedback(.increase, trigger: count)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The bolt sliding back, for the moment between finishing and the app coming up.
+struct OpeningView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let name: String
+    @State private var open = false
+
+    var body: some View {
+        VStack(spacing: 26) {
+            BoltMark(slid: open ? 1 : 0, posts: Theme.accent, bar: Theme.signal).frame(width: 170, height: 170)
+            Text("Opening \(name)").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+        }
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Theme.text).background(Theme.ink.ignoresSafeArea())
+        .onAppear { if reduceMotion { open = true } else { withAnimation(.snappy(duration: 0.35)) { open = true } } }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: open)
         .accessibilityElement(children: .combine)
     }
 }

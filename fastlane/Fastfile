@@ -327,12 +327,13 @@ platform :ios do
       }))
     end
     if call.("Get", "v1/apps/#{app}/appAvailabilityV2")[0] == 404
-      # Mainland China asks for licences that this app doesn't have.
+      # Mainland China asks for licences that this app doesn't have. The EU asks for a trader status that the owner hasn't set yet.
+      without = %w[CHN AUT BEL BGR HRV CYP CZE DNK EST FIN FRA DEU GRC HUN IRL ITA LVA LTU LUX MLT NLD POL PRT ROU SVK SVN ESP SWE]
       places = must.(call.("Get", "v1/territories?limit=200"))["data"].map { |t| t["id"] }
       must.(call.("Post", "v2/appAvailabilities", {
         data: { type: "appAvailabilities", attributes: { availableInNewTerritories: true },
                 relationships: { app: link.("apps", app), territoryAvailabilities: { data: places.map { |t| { type: "territoryAvailabilities", id: "${#{t}}" } } } } },
-        included: places.map { |t| { type: "territoryAvailabilities", id: "${#{t}}", attributes: { available: t != "CHN" }, relationships: { territory: link.("territories", t) } } }
+        included: places.map { |t| { type: "territoryAvailabilities", id: "${#{t}}", attributes: { available: !without.include?(t) }, relationships: { territory: link.("territories", t) } } }
       }))
     end
 

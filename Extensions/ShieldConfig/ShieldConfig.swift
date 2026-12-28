@@ -47,7 +47,7 @@ final class ShieldConfigExtension: ShieldConfigurationDataSource {
         return ShieldConfiguration(
             backgroundBlurStyle: look.isDark ? .systemThickMaterialDark : .systemThickMaterialLight,
             backgroundColor: ink.withAlphaComponent(0.94),
-            icon: UIImage(systemName: "lock.fill")?.withTintColor(text, renderingMode: .alwaysOriginal),
+            icon: Bolt.image(size: 72, posts: text, bar: UIColor(hex: look.signal)),
             title: .init(text: "\(name) is locked", color: text),
             subtitle: .init(text: subtitle, color: text.withAlphaComponent(0.8)),
             primaryButtonLabel: .init(text: "Not now", color: UIColor(hex: look.onAccent)),

@@ -248,7 +248,14 @@ struct DemoTutor: Tutor {
                takeaway: "Mitochondria turn sugar and oxygen into energy.", keyPoints: ["Mitochondria"], notes: notes)
     }
     func lesson(_ next: LearnState.Assignment, avoiding: [String]) async throws -> Lesson {
-        Lesson(title: "Why the sky is blue",
+        if !Demo.isLive { // for pictures
+            return Lesson(title: "Why books got cheap",
+                          text: "Before the 1450s, most books in Europe were copied by hand, and one Bible could take a scribe more than a year. Johannes Gutenberg cast letters in metal, so a printer could arrange them into a page, print it many times, then use the same letters again. The slow part was done once and shared across every copy. Prices fell, and many more people could own books.",
+                          question: "Why did reusable metal letters make books cheaper?",
+                          takeaway: "Setting a page once and printing it many times spread the work over every copy.",
+                          keyPoints: ["Letters could be reused", "One page setting made many copies"])
+        }
+        return Lesson(title: "Why the sky is blue",
                text: "Sunlight is a mix of every colour. As it crosses the air it bumps into tiny gas molecules, which scatter short wavelengths far more than long ones. Blue light has a short wavelength, so it bounces around and reaches your eyes from every direction. At sunset the light crosses much more air, so most of the blue is gone and red is left.",
                question: "Why does the sky look blue during the day?",
                takeaway: "Air scatters short blue wavelengths much more than long red ones.",

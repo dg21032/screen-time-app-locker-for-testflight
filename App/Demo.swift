@@ -32,7 +32,7 @@ enum Demo {
             .filter { $0.pathExtension == "json" }.forEach(FileManager.default.removeItem)
         let locks = [Lock(name: "Waiting", selection: Data(), waitSeconds: 6),
                      Lock(name: "Numbers", selection: Data(), task: .math(level: .easy, count: 2)),
-                     Lock(name: "Lesson", selection: Data(), task: .learn(topic: "Space", count: 1)),
+                     Lock(name: "Lesson", selection: Data(), task: .learn(topic: "History", count: 1)),
                      Lock(name: "Squats", selection: Data(), task: .move(kind: .squats, count: 3))]
         try? Engine.file.update { state in for lock in locks { try state.add(lock, now: Date() - 3600) } }
         // What the button on a locked app does, once while opening and once while Holdfast is already open.
@@ -50,12 +50,12 @@ enum Demo {
         var s = LearnState()
         let past: [(String, String, String)] = [
             ("Coffee", "Why coffee keeps you awake", "Caffeine blocks the brain signal that builds up sleepiness."),
-            ("Black holes", "What an event horizon is", "Past the event horizon, not even light can get back out."),
+            ("The Silk Road", "What the Silk Road carried", "Ideas, faiths and inventions travelled the same routes as silk."),
             ("Color and light", "Why the sky is blue", "Air scatters short blue wavelengths much more than long red ones."),
-            ("The Moon", "Why we see one side", "The Moon turns once per orbit, so the same side always faces us."),
-            ("The Sun", "How the Sun shines", "Hydrogen fuses into helium in the core and releases energy."),
-            ("The Moon", "Where craters come from", "With no air or rain, impact marks stay for billions of years."),
-            ("Mars", "Why Mars is red", "Iron in the soil has rusted.")]
+            ("The Black Death", "How the plague spread", "Fleas and trade ships carried it from port to port."),
+            ("Castles", "Why castles had moats", "Water kept attackers from digging under the walls."),
+            ("The Black Death", "What changed for workers", "With fewer people left to work, those who survived could ask for better pay."),
+            ("The printing press", "Why books got cheap", "Reusable metal type made copying far faster than writing by hand.")]
         for (i, p) in past.enumerated() {
             let date = now - Double(past.count - 1 - i) * 86400 - 60
             _ = s.record(LearnEntry(date: date, topic: p.0, level: s.level(p.0), title: p.1, lesson: p.2 + " " + p.2, question: "How does it work?",
@@ -76,7 +76,7 @@ enum Demo {
     static func state() -> AppState {
         let now = Date(), calendar = Calendar.current
         var s = AppState(startedAt: now - 20 * 86400)
-        let social = Lock(name: "Social", selection: Data(), waitSeconds: 60, task: .learn(topic: "Space", count: 3))
+        let social = Lock(name: "Social", selection: Data(), waitSeconds: 60, task: .learn(topic: "History", count: 3))
         let video = Lock(name: "Video", selection: Data(), waitSeconds: 30, maxSessionMinutes: 30, task: .math(level: .medium, count: 5))
         let work = Lock(name: "News", selection: Data(), rule: .dailyLimit(minutes: 30), waitSeconds: 300, task: .move(kind: .squats, count: 10))
         for lock in [social, video, work] { try? s.add(lock, now: now - 3600) }
@@ -114,14 +114,15 @@ struct DemoView: View {
             switch screen {
             case "welcome": WelcomeView()
             case "wait": challenge(.timer(seconds: 600))
+            case "opening": OpeningView(name: "Social")
             case "reading": ChallengeView(wait: ActiveWait(lockIDs: [], name: "Practice", purpose: .open, link: nil, startedAt: Date(), maxMinutes: 1,
-                                                           stages: [.learn(topic: "Space", count: 3)], practice: true))
+                                                           stages: [.learn(topic: "History", count: 3)], practice: true))
             case "notes-read": NotesReaderCheck()
             case "settings": SettingsView()
             case "focus": FocusView()
             case "settings-end": SettingsView().defaultScrollAnchor(.bottom)
             case "math": challenge(.math(level: .medium, count: 5))
-            case "lesson": challenge(.learn(topic: "Space", count: 3))
+            case "lesson": challenge(.learn(topic: "History", count: 3))
             case "squats": challenge(.move(kind: .squats, count: 10))
             case "editor": EditorView(lock: nil)
             case "editor-end": EditorView(lock: nil).defaultScrollAnchor(.bottom)
@@ -136,7 +137,7 @@ struct DemoView: View {
             if screen.hasPrefix("friends") { Friends.shared.showSample() }
             if screen != "empty" { model.state = Demo.state(); if screen == "focusing" { _ = try? model.state.startFocus(minutes: 50, now: Date() - 700) }; model.learn = Demo.learn(); model.notes = Demo.notes() }
             if screen == "settings-sheet" { model.showsSettings = true }
-            model.learnPath = ["category": [.category("Space")], "course": [.course("The Solar System")], "topic": [.topic("The Moon")], "notebook": [.notebook],
+            model.learnPath = ["category": [.category("History")], "course": [.course("The Middle Ages")], "topic": [.topic("The Black Death")], "notebook": [.notebook],
                                "achievements": [.achievements], "notes": [.topic("Biology chapter 4")], "achievements-end": [.achievements]][screen] ?? []
             model.tab = !model.learnPath.isEmpty ? .learn : ["learn": .learn, "learn-end": .learn, "train": .train, "friends": .friends, "progress": .progress, "progress-end": .progress][screen] ?? .locks
         }

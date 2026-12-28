@@ -40,14 +40,14 @@ jobs:
           }
           for phone in "APP_IPHONE_61 iPhone 17" "APP_IPHONE_67 iPhone 17 Pro Max"; do
             folder=${phone%% *}; start "${phone#* }"
-            take $folder 1-locks home dark; take $folder 2-wait wait dark; take $folder 3-math math dark; take $folder 4-lesson reading dark
-            take $folder 5-focus focusing dark; take $folder 6-learn learn light; take $folder 7-progress progress dark; take $folder 8-friends friends afternoon
+            take $folder 1-lesson lesson dark; take $folder 2-math math dark; take $folder 3-learn learn light; take $folder 4-locks home dark
+            take $folder 5-focus focusing dark; take $folder 6-progress progress dark; take $folder 7-friends friends afternoon; take $folder 8-wait wait dark
             xcrun simctl shutdown "$id"
           done
           start "iPhone Duo"
-          for n in "1-closed-locks home dark" "2-closed-wait wait dark"; do take APP_IPHONE_DUO $n; done
+          for n in "1-closed-lesson lesson dark" "2-closed-math math dark"; do take APP_IPHONE_DUO $n; done
           export HINGE_DEVICE=$id; tools/hinge/bin/hinge open --wait; tools/hinge/bin/hinge orient portrait; sleep 3
-          for n in "3-open-locks home dark" "4-open-wait wait dark" "5-open-math math dark" "6-open-learn learn light" "7-open-progress progress dark"; do take APP_IPHONE_DUO $n; done
+          for n in "3-open-lesson lesson dark" "4-open-learn learn light" "5-open-locks home dark" "6-open-progress progress dark" "7-open-wait wait dark"; do take APP_IPHONE_DUO $n; done
           sips -g pixelWidth -g pixelHeight shots/*/*.jpg
           [ -z "$missing" ] || { echo "::error::Nothing was drawn on:$missing"; exit 1; }
       - uses: actions/upload-artifact@v4

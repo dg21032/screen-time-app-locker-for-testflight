@@ -25,6 +25,8 @@ final class Model: ObservableObject {
     @Published var state = AppState()
     @Published var authorized = AuthorizationCenter.shared.authorizationStatus == .approved || Engine.isDemo
     @Published var wait: ActiveWait?
+    /// The app being opened, for the moment before it comes up.
+    @Published var opening: String?
     @Published var errorText: String?
     @Published private(set) var alertTitle = ""
     @Published var path: [UUID] = []
@@ -191,6 +193,8 @@ final class Model: ObservableObject {
             self.wait = wait
             return
         }
+        if wait.purpose == .open { opening = wait.name }
+        defer { opening = nil }
         endWait()
         guard wait.purpose == .open else {
             attempt { try Engine.file.update { state in for id in wait.lockIDs { try state.beginEdit(id, now: Date()) } } }

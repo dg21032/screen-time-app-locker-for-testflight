@@ -56,6 +56,8 @@ struct HoldfastApp: App {
             WelcomeView()
         } else if let wait = model.wait {
             ChallengeView(wait: wait).id(wait.id)
+        } else if let name = model.opening {
+            OpeningView(name: name)
         } else {
             RootTabs()
         }

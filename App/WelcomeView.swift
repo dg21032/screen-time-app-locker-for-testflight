@@ -11,7 +11,10 @@ struct WelcomeView: View {
                 let layout = room.isWide ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 36)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 36))
                 layout {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Holdfast").font(.headline)
+                        HStack(spacing: 10) {
+                            BoltMark(posts: Theme.text, bar: Theme.signal).frame(width: 30, height: 30)
+                            Text("Holdfast").font(.headline)
+                        }
                         Spacer(minLength: 24)
                         Text("Make opening an app take effort.").font(.system(size: 46, weight: .semibold)).tracking(-1.6).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                     }
@@ -30,7 +33,7 @@ struct WelcomeView: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: 0) {
             step("Pick the apps that pull you in")
-            step("To open one, wait, solve, learn or move")
+            step("To open one, solve, learn, move or wait")
             step("Leave halfway and the app stays locked")
             Line()
             BigButton(title: "Get started") { Task { await model.authorize() } }.padding(.top, 28)

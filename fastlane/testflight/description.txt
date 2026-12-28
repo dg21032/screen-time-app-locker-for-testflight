@@ -2,10 +2,10 @@ Holdfast makes opening a distracting app take effort.
 
 Pick the apps, categories or websites that pull you in, then choose what it takes to open them:
 
-• Wait: follow a slow breathing timer
 • Math: solve a few problems
 • Learn: take a short lesson and answer a question about it
 • Move: walk, squat or do push-ups
+• Wait: breathe with a heavy bolt as it slides back
 
 Leave halfway and the app stays locked. You choose how many opens you get each day and how long each one lasts.
 

@@ -3,10 +3,10 @@ Holdfast makes opening a distracting app take effort.
 Pick the apps, categories or websites that pull you in, then choose what it takes to open them. Leave halfway and the app stays locked.
 
 FOUR WAYS TO OPEN AN APP
-• Wait: follow a slow breathing timer
-• Math: solve a few problems at the level you choose
 • Learn: take a short lesson, then answer a question about it
+• Math: solve a few problems at the level you choose
 • Move: walk, squat or do push-ups
+• Wait: breathe with a heavy bolt as it slides back
 
 LOCKS THAT FIT YOUR DAY
 • Lock something all the time, after a daily limit, or on a schedule

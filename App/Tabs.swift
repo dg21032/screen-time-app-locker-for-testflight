@@ -4,10 +4,11 @@ import SwiftUI
 enum AppTab: Hashable { case locks, learn, train, friends, progress }
 
 struct RootTabs: View {
+    private static let mark = Bolt.image(size: 26, posts: .black, bar: .black).withRenderingMode(.alwaysTemplate)
     @EnvironmentObject private var model: Model
     var body: some View {
         TabView(selection: $model.tab) {
-            HomeView().tabItem { Label("Locks", systemImage: "lock.fill") }.tag(AppTab.locks)
+            HomeView().tabItem { Label { Text("Locks") } icon: { Image(uiImage: Self.mark) } }.tag(AppTab.locks)
             LearnTab().tabItem { Label("Learn", systemImage: "book.fill") }.tag(AppTab.learn)
             TrainTab().tabItem { Label("Train", systemImage: "figure.run") }.tag(AppTab.train)
             FriendsTab().tabItem { Label("Friends", systemImage: "person.2.fill") }.tag(AppTab.friends)
