@@ -273,6 +273,39 @@ platform :ios do
     end
   end
 
+  desc "Send the filled-in App Store version and the leaderboard to App Review. Only when the owner says so."
+  lane :submit do
+    call, must, link = app_store_connect
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    version = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].find { |v| %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW].include?(v["attributes"]["appVersionState"]) }
+    UI.user_error!("No version is waiting to be submitted.") unless version
+    UI.user_error!("This version would go public by itself.") unless version["attributes"]["releaseType"] == "MANUAL"
+    build = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/build"))["data"]
+    UI.message("Version #{version['attributes']['versionString']}, build #{build['attributes']['version']}")
+    center = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/gameCenterAppVersion"))["data"]
+    UI.user_error!("Game Center is off for this version. Run the game_center lane.") unless center&.dig("attributes", "enabled")
+    detail = must.(call.("Get", "v1/apps/#{app}/gameCenterDetail"))["data"]["id"]
+    board = must.(call.("Get", "v1/gameCenterDetails/#{detail}/gameCenterLeaderboardsV2?limit=50"))["data"].find { |b| b["attributes"]["vendorIdentifier"] == "#{id}.points" }["id"]
+    scores = must.(call.("Get", "v2/gameCenterLeaderboards/#{board}/versions"))["data"].first
+    UI.message("Leaderboard: #{scores['attributes']}")
+
+    open = must.(call.("Get", "v1/reviewSubmissions?filter[app]=#{app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW"))["data"].first
+    open ||= must.(call.("Post", "v1/reviewSubmissions", { data: { type: "reviewSubmissions", attributes: { platform: "IOS" }, relationships: { app: link.("apps", app) } } }))["data"]
+    added = must.(call.("Get", "v1/reviewSubmissions/#{open['id']}/items"))["data"].length
+    if added.zero?
+      { appStoreVersion: ["appStoreVersions", version["id"]], gameCenterLeaderboardVersion: ["gameCenterLeaderboardVersions", scores["id"]] }.each do |name, (type, target)|
+        must.(call.("Post", "v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems", relationships: {
+          reviewSubmission: link.("reviewSubmissions", open["id"]), name => link.(type, target)
+        } } }))
+      end
+    elsif added != 2
+      UI.user_error!("The draft submission holds #{added} of 2 items. Look at it before sending.")
+    end
+    sent = must.(call.("Patch", "v1/reviewSubmissions/#{open['id']}", { data: { type: "reviewSubmissions", id: open["id"], attributes: { submitted: true } } }))["data"]
+    UI.success("Sent to App Review: #{sent['attributes']['state']}")
+  end
+
   desc "Fill in the App Store forms from fastlane/store and upload the screenshots. Doesn't submit anything."
   lane :store do
     call, must, link = app_store_connect

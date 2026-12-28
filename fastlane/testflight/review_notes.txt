@@ -9,6 +9,7 @@ How to test:
 4. Return to Holdfast, tap Open on the lock and stay on the breathing timer until it ends. Tap Continue. The app is now open for the time you chose, then locks again.
 
 Optional parts:
+- Screen time: the Progress tab shows the person's own hours with a DeviceActivityReport extension. The app can't read those numbers.
 - Camera: only used to count squats and push-ups. Video is processed on the device and never saved. Without permission, math problems are offered instead.
 - Motion: only used to count steps for the walking challenge.
 - Learn: uses Apple's on-device Foundation Models, so it needs iOS 26 and Apple Intelligence. Without them, math problems are offered instead.
