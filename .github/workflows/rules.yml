@@ -1,0 +1,15 @@
+name: Rules
+# Runs on every change. It covers when a lock opens and shuts, with a stand-in for iOS's alarms, and needs no Mac.
+on:
+  push: { branches: [main], paths: [LockCore/**, .github/workflows/rules.yml] }
+  pull_request: { paths: [LockCore/**] }
+permissions: { contents: read }
+concurrency: { group: "rules-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path LockCore
