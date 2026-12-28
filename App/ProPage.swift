@@ -168,6 +168,8 @@ struct PlanCard: View {
             }
             if store.canSwitch {
                 Toggle("Pro (testers only)", isOn: Binding(get: { store.testerPro }, set: store.setTesterPro)).fontWeight(.medium).tint(Theme.accent).frame(minHeight: 44)
+                Text("Last times a lock shut again (testers only)").fontWeight(.medium)
+                note(Engine.relocks.isEmpty ? "None yet" : Engine.relocks.joined(separator: "\n"))
             }
         }
         .proSheet($wanted)

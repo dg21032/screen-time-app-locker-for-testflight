@@ -4,9 +4,9 @@ import Foundation
 /// may open. No Screen Time types, so all of it is unit-testable.
 public struct AppState: Codable, Sendable {
     // iOS caps monitored activities at 20 per app. We spend 1 on daily limits,
-    // up to 8 on schedules and up to 10 on pending relocks.
+    // up to 8 on schedules, up to 9 on pending relocks, 1 on a backup for those and 1 on focus.
     public static let maxWindows = 8
-    public static let maxUnlocked = 10
+    public static let maxUnlocked = 9
     public static let maxLocks = 48
     /// The app uses a wait the moment it ends. Anything older is stale, so opens can't be banked.
     public static let claimWindow: TimeInterval = 60
@@ -245,6 +245,20 @@ public struct AppState: Codable, Sendable {
         guard let r = request(id, now: now), r.purpose == .edit, now >= r.readyAt else { throw LockError.notReady }
         runtime[id]?.request = nil
         runtime[id]?.editableUntil = now + Self.editWindow
+    }
+
+    /// Ends every session whose time is up, and says which. Any alarm may call this at any moment: one that comes early
+    /// or belongs to an older session changes nothing. A few seconds early still counts, because iOS isn't exact.
+    public mutating func expire(now: Date) -> [UUID: Date] {
+        finishFocus(now: now)
+        let done = runtime.compactMapValues(\.unlockedUntil).filter { $0.value <= now + 5 }
+        for id in done.keys { relock(id) }
+        return done
+    }
+
+    /// When each open lock has to shut again.
+    public func openSessions(now: Date) -> [UUID: Date] {
+        Dictionary(uniqueKeysWithValues: locks.compactMap { l in runtime[l.id]?.unlockedUntil.flatMap { $0 > now ? (l.id, $0) : nil } })
     }
 
     public mutating func relock(_ id: UUID) { runtime[id]?.unlockedUntil = nil }

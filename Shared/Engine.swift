@@ -60,6 +60,7 @@ enum Engine {
     /// Puts right anything a missed background callback left behind. Holds the file's lock throughout, so it can't
     /// undo a lock that's being opened at the same moment.
     static func repair() throws {
+        expire("Opening Holdfast")
         try file.update { state in
             applyShields(state)
             try syncMonitoring(state)
@@ -112,11 +113,17 @@ enum Engine {
         }
 
         let now = Date()
-        center.stopMonitoring(running.filter { name in
-            name.rawValue.hasPrefix("relock.")
-                && !state.locks.contains { relockName($0.id) == name && state.isUnlocked($0.id, now: now) }
-        })
+        let open = state.openSessions(now: now), relocks = Dictionary(uniqueKeysWithValues: open.map { (relockName($0.key), $0.value) })
+        center.stopMonitoring(running.filter { $0.rawValue.hasPrefix("relock.") && relocks[$0] == nil })
+        // In case iOS dropped one.
+        for (name, end) in relocks where !running.contains(name) { try callBack(name, at: end) }
+        if open.isEmpty, state.focusEnd(now: now) == nil { center.stopMonitoring([backup]) } else if !running.contains(backup) { try? armBackup(state) }
     }
+
+    // iOS can deliver a callback late, early or never, and one missed callback used to leave an app open. So a session
+    // has several independent ones, and each of them only shuts what is really due (`AppState.expire`):
+    // - `relock.<id>`: at the end, again a minute later, and 16 minutes later
+    // - `backup`: at the end, counted from now instead, and once the opened apps were used for the whole session
 
     /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
     /// session ends. That way sessions can be any length, and its start relocks.
@@ -125,7 +132,48 @@ enum Engine {
         let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
         try DeviceActivityCenter().startMonitoring(name, during: DeviceActivitySchedule(
             intervalStart: calendar.dateComponents(parts, from: date),
-            intervalEnd: calendar.dateComponents(parts, from: date + 20 * 60), repeats: false))
+            intervalEnd: calendar.dateComponents(parts, from: date + 16 * 60), repeats: false, warningTime: DateComponents(minute: 15)))
+    }
+
+    static let backup = DeviceActivityName("backup")
+
+    /// Watches the session that ends first, from now on. Its warning can fall at any moment, so the interval itself can be long.
+    static func armBackup(_ state: AppState) throws {
+        if isDemo { return }
+        let now = Date(), open = state.openSessions(now: now)
+        guard let next = (Array(open.values) + [state.focusEnd(now: now)].compactMap { $0 }).min() else { return }
+        let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+        let end = max(next + 60, now + 16 * 60)
+        var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
+        for lock in state.locks {
+            guard let until = open[lock.id], let s = lock.activitySelection else { continue }
+            let minutes = max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
+            events[.init(lock.id.uuidString)] = DeviceActivityEvent(
+                applications: s.applicationTokens, categories: s.categoryTokens, webDomains: s.webDomainTokens,
+                threshold: DateComponents(hour: minutes / 60, minute: minutes % 60))
+        }
+        let warning = Int(end.timeIntervalSince(next))
+        try DeviceActivityCenter().startMonitoring(backup, during: DeviceActivitySchedule(
+            intervalStart: calendar.dateComponents(parts, from: now), intervalEnd: calendar.dateComponents(parts, from: end), repeats: false,
+            warningTime: DateComponents(minute: warning / 60, second: warning % 60)), events: events)
+    }
+
+    /// Shuts whatever is due. `source` says which callback got here, for the testers' log.
+    static func expire(_ source: String) {
+        let now = Date()
+        guard let (state, done) = try? file.update({ s in let done = s.expire(now: now); return (s, done) }) else { return }
+        applyShields(state)
+        if let first = done.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
+    }
+
+    // MARK: Testers' log
+
+    private static let notesKey = "relocks"
+    private static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
+    /// When the last few sessions really ended. No app names, and it never leaves the phone.
+    static var relocks: [String] { shared?.stringArray(forKey: notesKey) ?? [] }
+    private static func note(_ text: String, _ now: Date) {
+        shared?.set(Array(([now.formatted(date: .omitted, time: .standard) + ": " + text] + relocks).prefix(8)), forKey: notesKey)
     }
 
     // MARK: Actions
@@ -147,6 +195,7 @@ enum Engine {
             return (state, ends.min() ?? Date())
         }
         applyShields(state)
+        try? armBackup(state)
         return until
     }
 
@@ -161,6 +210,7 @@ enum Engine {
         }
         applyShields(state)
         try? syncMonitoring(state) // drops the relocks of sessions it cut short
+        try? armBackup(state)
         return until
     }
 

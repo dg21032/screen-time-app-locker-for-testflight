@@ -148,6 +148,22 @@ final class LockCoreTests: XCTestCase {
         }
         XCTAssertThrowsError(try s.startWait(l.id, purpose: .open, now: at(16), calendar: cal))
     }
+    func testAnyAlarmShutsOnlyWhatIsDue() throws {
+        var (s, l) = try make()
+        let other = Lock(name: "Other", selection: Data([2]), waitSeconds: 60)
+        try s.add(other, now: at(1))
+        for id in [l.id, other.id] { try s.startWait(id, purpose: .open, now: at(12), calendar: cal) }
+        let end = try s.open(l.id, minutes: 5, intention: nil, now: at(12, 1), calendar: cal)
+        let later = try s.open(other.id, minutes: 10, intention: nil, now: at(12, 1), calendar: cal)
+        XCTAssertEqual(s.openSessions(now: end - 1), [l.id: end, other.id: later])
+        XCTAssertTrue(s.expire(now: end - 40).isEmpty, "an early alarm changes nothing")
+        XCTAssertTrue(s.isUnlocked(l.id, now: end - 40))
+        XCTAssertEqual(s.expire(now: end + 60), [l.id: end], "the next one shuts it")
+        XCTAssertTrue(s.shouldShield(l, now: end + 60, calendar: cal)); XCTAssertFalse(s.shouldShield(other, now: end + 60, calendar: cal))
+        XCTAssertTrue(s.expire(now: end + 61).isEmpty)
+        XCTAssertEqual(s.openSessions(now: end + 61), [other.id: later])
+        XCTAssertEqual(s.expire(now: later - 3), [other.id: later]); XCTAssertTrue(s.shouldShield(other, now: later - 3, calendar: cal))
+    }
     func testRaisingOpensTakesAWaitEveryTime() throws {
         var (s, l) = try make(opens: 1)
         l = Lock(id: l.id, name: "Social", selection: Data([1]), waitSeconds: 60, opensPerDay: 50)
