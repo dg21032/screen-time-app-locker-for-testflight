@@ -16,7 +16,7 @@ jobs:
   tap:
     name: ${{ matrix.part }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 50 # some Macs take twice as long as others
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
     strategy:
       fail-fast: false
@@ -53,7 +53,7 @@ jobs:
   build:
     if: inputs.full
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 50 # some Macs take twice as long as others
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
     steps:
       - uses: actions/checkout@v4
