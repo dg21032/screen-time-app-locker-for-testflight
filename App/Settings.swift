@@ -110,6 +110,10 @@ struct SettingsView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 }
+                Card("About") {
+                    BigButton(title: "Privacy policy", icon: "arrow.up.right", prominent: false) { openURL(Pages.privacy) }
+                    BigButton(title: "Get help", icon: "arrow.up.right", prominent: false) { openURL(Pages.support) }
+                }
                 Card { SpecRow(title: "Holdfast", value: "Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")") }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
@@ -145,6 +149,12 @@ struct SettingsView: View {
             Text("This stays on your phone. Friends see your Game Center name.").font(.subheadline).foregroundStyle(Theme.dim)
         }
     }
+}
+
+/// The same pages as on the App Store.
+enum Pages {
+    private static let all = URL(string: "https://github.com/dg21032/screen-time-app-locker-for-testflight/blob/main")!
+    static let privacy = all.appending(path: "PRIVACY.md"), support = all.appending(path: "SUPPORT.md")
 }
 
 struct Avatar: View {

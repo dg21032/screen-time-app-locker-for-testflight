@@ -76,7 +76,7 @@ enum Demo {
     static func state() -> AppState {
         let now = Date(), calendar = Calendar.current
         var s = AppState(startedAt: now - 20 * 86400)
-        let social = Lock(name: "Instagram", selection: Data(), waitSeconds: 60, task: .learn(topic: "Space", count: 3))
+        let social = Lock(name: "Social", selection: Data(), waitSeconds: 60, task: .learn(topic: "Space", count: 3))
         let video = Lock(name: "Video", selection: Data(), waitSeconds: 30, maxSessionMinutes: 30, task: .math(level: .medium, count: 5))
         let work = Lock(name: "News", selection: Data(), rule: .dailyLimit(minutes: 30), waitSeconds: 300, task: .move(kind: .squats, count: 10))
         for lock in [social, video, work] { try? s.add(lock, now: now - 3600) }
@@ -127,6 +127,7 @@ struct DemoView: View {
             case "editor-end": EditorView(lock: nil).defaultScrollAnchor(.bottom)
             case "edit": if let lock = Demo.state().locks.first { EditorView(lock: lock) }
             case "learn-end", "achievements-end", "progress-end": RootTabs().defaultScrollAnchor(.bottom)
+            case "hours": NavigationStack { UsagePage() }
             case "lock": NavigationStack { if let lock = model.state.locks.first { LockView(id: lock.id) } }
             default: RootTabs()
             }
@@ -142,7 +143,7 @@ struct DemoView: View {
     }
 
     private func challenge(_ c: Challenge) -> some View {
-        ChallengeView(wait: ActiveWait(lockIDs: [], name: "Instagram", purpose: .open, link: nil, startedAt: Date() - 20, maxMinutes: 15, stages: [c]))
+        ChallengeView(wait: ActiveWait(lockIDs: [], name: "Social", purpose: .open, link: nil, startedAt: Date() - 20, maxMinutes: 15, stages: [c]))
     }
 }
 #endif

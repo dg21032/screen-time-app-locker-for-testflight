@@ -43,13 +43,14 @@ platform :ios do
     )
 
     id = ENV.fetch("BUNDLE_ID")
-    ids = [id, "#{id}.monitor", "#{id}.shieldconfig", "#{id}.shieldaction"]
+    report = "#{id}.report" # hours of screen time. Apple approves it separately, so a build can go out without it
+    ids = [id, "#{id}.monitor", "#{id}.shieldconfig", "#{id}.shieldaction", report]
     ids.each do |app_id|
       bundle = Spaceship::ConnectAPI::BundleId.find(app_id) ||
                Spaceship::ConnectAPI::BundleId.create(name: "Holdfast #{app_id.delete_prefix(id).delete('.')}".strip, platform: "IOS", identifier: app_id)
       ENV["TEAM_ID"] = bundle.seed_id
       enabled = bundle.get_capabilities.map(&:capability_type)
-      (%w[APP_GROUPS FAMILY_CONTROLS] + (app_id == id ? %w[GAME_CENTER] : [])).each do |capability|
+      ((app_id == report ? [] : %w[APP_GROUPS FAMILY_CONTROLS]) + (app_id == id ? %w[GAME_CENTER] : [])).each do |capability|
         next if enabled.include?(capability)
         begin
           bundle.create_capability(capability)
@@ -78,7 +79,10 @@ platform :ios do
       git_branch: "signing",
       git_basic_authorization: Base64.strict_encode64("x-access-token:#{ENV.fetch('GITHUB_TOKEN')}")
     )
-    missing = ids.flat_map do |app_id|
+    approved = File.binread(ENV.fetch("sigh_#{report}_appstore_profile-path")).include?("com.apple.developer.family-controls")
+    ENV["WITH_REPORT"] = approved ? "YES" : "NO"
+    approved ? UI.success("Screen time hours are included.") : UI.important("Left out screen time hours: #{report} still needs Family Controls (Distribution).")
+    missing = (ids - [report]).flat_map do |app_id|
       profile = File.binread(ENV.fetch("sigh_#{app_id}_appstore_profile-path"))
       [("#{app_id}: Family Controls (Distribution)" unless profile.include?("com.apple.developer.family-controls")),
        ("#{app_id}: Game Center" if app_id == id && !profile.include?("com.apple.developer.game-center")),
@@ -267,6 +271,105 @@ platform :ios do
       call.("Delete", "v1/profiles/#{profile['data']['id']}")
       UI.success("Report extension may be distributed: #{allowed}")
     end
+  end
+
+  desc "Fill in the App Store forms from fastlane/store and upload the screenshots. Doesn't submit anything."
+  lane :store do
+    call, must, link = app_store_connect
+    text = ->(name) { File.read(File.join(__dir__, name)).strip }
+    save = ->(type, target, attributes, more = {}) { must.(call.("Patch", "v1/#{type}/#{target}", { data: { type: type, id: target, attributes: attributes, **more } })) }
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    version = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].find { |v| v["attributes"]["appVersionState"] == "PREPARE_FOR_SUBMISSION" }
+    UI.user_error!("No version can be edited right now.") unless version
+    version = version["id"]
+    pages = "https://github.com/#{ENV.fetch('GITHUB_REPOSITORY')}/blob/main"
+
+    # The owner releases it by hand, even after approval.
+    save.("appStoreVersions", version, { releaseType: "MANUAL", copyright: "#{Time.now.year} Holdfast" })
+    save.("apps", app, { contentRightsDeclaration: "DOES_NOT_USE_THIRD_PARTY_CONTENT" })
+    page = must.(call.("Get", "v1/appStoreVersions/#{version}/appStoreVersionLocalizations"))["data"].find { |l| l["attributes"]["locale"] == "en-US" }["id"]
+    save.("appStoreVersionLocalizations", page, { description: text.("store/description.txt"), keywords: text.("store/keywords.txt"),
+                                                  promotionalText: text.("store/promotional_text.txt"), supportUrl: "#{pages}/SUPPORT.md" })
+
+    info = must.(call.("Get", "v1/apps/#{app}/appInfos"))["data"].find { |i| i["attributes"]["state"] == "PREPARE_FOR_SUBMISSION" }["id"]
+    must.(call.("Patch", "v1/appInfos/#{info}", { data: { type: "appInfos", id: info, relationships: {
+      primaryCategory: link.("appCategories", "PRODUCTIVITY"), secondaryCategory: link.("appCategories", "EDUCATION")
+    } } }))
+    name = must.(call.("Get", "v1/appInfos/#{info}/appInfoLocalizations"))["data"].find { |l| l["attributes"]["locale"] == "en-US" }["id"]
+    save.("appInfoLocalizations", name, { subtitle: text.("store/subtitle.txt"), privacyPolicyUrl: "#{pages}/PRIVACY.md" })
+
+    # Lessons can cover any subject, including wars, first aid and what alcohol does, so those are marked as occasional.
+    age = must.(call.("Get", "v1/appInfos/#{info}/ageRatingDeclaration"))["data"]["id"]
+    never = %i[contests gamblingSimulated horrorOrFearThemes matureOrSuggestiveThemes profanityOrCrudeHumor sexualContentGraphicAndNudity sexualContentOrNudity
+               violenceCartoonOrFantasy violenceRealisticProlongedGraphicOrSadistic].to_h { |k| [k, "NONE"] }
+    sometimes = %i[alcoholTobaccoOrDrugUseOrReferences gunsOrOtherWeapons medicalOrTreatmentInformation violenceRealistic].to_h { |k| [k, "INFREQUENT"] }
+    no = %i[advertising ageAssurance datingAndRelationships gambling lootBox messagingAndChat parentalControls sharedLocation socialMedia
+            unrestrictedWebAccess userGeneratedContent].to_h { |k| [k, false] }
+    save.("ageRatingDeclarations", age, { **never, **sometimes, **no, healthOrWellnessTopics: true })
+
+    # Copies the contact details the owner already gave for TestFlight. They're never printed.
+    beta = must.(call.("Get", "v1/apps/#{app}/betaAppReviewDetail"))["data"]["attributes"]
+    review = beta.slice("contactFirstName", "contactLastName", "contactPhone", "contactEmail").merge(notes: text.("testflight/review_notes.txt"), demoAccountRequired: false)
+    code, old = call.("Get", "v1/appStoreVersions/#{version}/appStoreReviewDetail")
+    if code == 200 && old["data"]
+      save.("appStoreReviewDetails", old["data"]["id"], review)
+    else
+      must.(call.("Post", "v1/appStoreReviewDetails", { data: { type: "appStoreReviewDetails", attributes: review, relationships: { appStoreVersion: link.("appStoreVersions", version) } } }))
+    end
+
+    if call.("Get", "v1/apps/#{app}/appPriceSchedule")[0] == 404
+      free = must.(call.("Get", "v1/apps/#{app}/appPricePoints?filter[territory]=USA&limit=200"))["data"].find { |p| p["attributes"]["customerPrice"].to_f.zero? }["id"]
+      must.(call.("Post", "v1/appPriceSchedules", {
+        data: { type: "appPriceSchedules", relationships: { app: link.("apps", app), baseTerritory: link.("territories", "USA"),
+                                                             manualPrices: { data: [{ type: "appPrices", id: "${free}" }] } } },
+        included: [{ type: "appPrices", id: "${free}", attributes: { startDate: nil }, relationships: { appPricePoint: link.("appPricePoints", free) } }]
+      }))
+    end
+    if call.("Get", "v1/apps/#{app}/appAvailabilityV2")[0] == 404
+      # Mainland China asks for licences that this app doesn't have.
+      places = must.(call.("Get", "v1/territories?limit=200"))["data"].map { |t| t["id"] }
+      must.(call.("Post", "v2/appAvailabilities", {
+        data: { type: "appAvailabilities", attributes: { availableInNewTerritories: true },
+                relationships: { app: link.("apps", app), territoryAvailabilities: { data: places.map { |t| { type: "territoryAvailabilities", id: "${#{t}}" } } } } },
+        included: places.map { |t| { type: "territoryAvailabilities", id: "${#{t}}", attributes: { available: t != "CHN" }, relationships: { territory: link.("territories", t) } } }
+      }))
+    end
+
+    build = must.(call.("Get", "v1/builds?filter[app]=#{app}&filter[processingState]=VALID&sort=-uploadedDate&limit=1"))["data"].first
+    must.(call.("Patch", "v1/appStoreVersions/#{version}/relationships/build", { data: { type: "builds", id: build["id"] } }))
+    UI.message("Build chosen: #{build['attributes']['version']}")
+
+    sets = must.(call.("Get", "v1/appStoreVersionLocalizations/#{page}/appScreenshotSets"))["data"].to_h { |x| [x["attributes"]["screenshotDisplayType"], x["id"]] }
+    Dir[File.join(__dir__, "../store-shots/shots/*")].sort.each do |folder|
+      size = File.basename(folder)
+      set = sets[size] || must.(call.("Post", "v1/appScreenshotSets", { data: { type: "appScreenshotSets", attributes: { screenshotDisplayType: size },
+        relationships: { appStoreVersionLocalization: link.("appStoreVersionLocalizations", page) } } }))["data"]["id"]
+      old = must.(call.("Get", "v1/appScreenshotSets/#{set}/appScreenshots"))["data"].map { |x| x["id"] }
+      old.each { |x| must.(call.("Delete", "v1/appScreenshots/#{x}")) } # only this lane puts pictures here
+      Dir["#{folder}/*.jpg"].sort.each do |file|
+        bytes = File.binread(file)
+        shot = must.(call.("Post", "v1/appScreenshots", { data: { type: "appScreenshots", attributes: { fileName: File.basename(file), fileSize: bytes.bytesize },
+          relationships: { appScreenshotSet: link.("appScreenshotSets", set) } } }))["data"]
+        shot["attributes"]["uploadOperations"].each do |part|
+          uri = URI(part["url"])
+          request = Net::HTTP.const_get(part["method"].capitalize).new(uri, part["requestHeaders"].to_h { |h| [h["name"], h["value"]] })
+          request.body = bytes.byteslice(part["offset"], part["length"])
+          sent = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+          UI.user_error!("#{file} didn't upload: #{sent.code}") unless sent.code.to_i.between?(200, 299)
+        end
+        save.("appScreenshots", shot["id"], { uploaded: true, sourceFileChecksum: Digest::MD5.hexdigest(bytes) })
+      end
+      waiting = nil
+      30.times do
+        waiting = must.(call.("Get", "v1/appScreenshotSets/#{set}/appScreenshots"))["data"].map { |x| x["attributes"]["assetDeliveryState"] }
+        break if waiting.all? { |x| %w[COMPLETE FAILED].include?(x["state"]) }
+        sleep 4
+      end
+      UI.message("#{size}: #{waiting.map { |x| x['state'] }.tally} #{waiting.flat_map { |x| x['errors'] || [] }}")
+      UI.user_error!("Apple refused some #{size} screenshots.") unless waiting.all? { |x| x["state"] == "COMPLETE" }
+    end
+    UI.success("The App Store forms are filled in. Nothing was submitted.")
   end
 
   desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."

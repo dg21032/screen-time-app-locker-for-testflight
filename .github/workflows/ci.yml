@@ -17,7 +17,7 @@ jobs:
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 30
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
     strategy:
       fail-fast: false
       matrix: { part: "${{ fromJSON(inputs.full && '[\"core\",\"more\"]' || '[\"core\"]') }}" }
@@ -54,7 +54,7 @@ jobs:
     if: inputs.full
     runs-on: xcode-27
     timeout-minutes: 30
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
@@ -62,6 +62,10 @@ jobs:
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Check that every part says which privacy-related APIs it uses
+        run: |
+          app=build/Build/Products/Debug-iphonesimulator/Holdfast.app
+          for part in "$app" "$app"/PlugIns/*.appex "$app"/Extensions/*.appex; do ls "$part/PrivacyInfo.xcprivacy"; done
       - name: Screenshots of every screen with sample data
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
@@ -74,26 +78,26 @@ jobs:
             for try in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "shots/$1.png"; drawn "shots/$1.png" && return; sleep 4; done
             empty="$empty $1"
           }
-          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen"
+          for screen in welcome empty home lock editor editor-end edit math train friends progress squats settings settings-end focus focusing progress-end hours; do
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours
             sleep 5
             snap "$screen"
           done
           for screen in wait lesson reading learn category course topic notebook notes notes-read achievements learn-end achievements-end; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours -tutor
             sleep 7
             snap "$screen"
           done
           for look in light afternoon; do
             for screen in home wait lesson progress friends learn editor settings achievements-end focusing; do
-              xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor -look "$look"
+              xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours -tutor -look "$look"
               sleep 6
               snap "$screen-$look"
             done
           done
           xcrun simctl ui "$id" content_size accessibility-large
           for screen in welcome home editor math lesson progress settings; do
-            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -tutor
+            xcrun simctl launch --terminate-running-process "$id" "$BUNDLE_ID" -demo "$screen" -hours -tutor
             sleep 5
             snap "$screen-large"
           done
@@ -108,7 +112,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 40
     permissions: { contents: read } # it runs someone else's script
-    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "", WITH_REPORT: "YES" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -133,7 +137,7 @@ jobs:
           dead=""
           drawn() { sips -s format bmp -Z 700 "$1" --out /tmp/look.bmp >/dev/null && python3 tools/drawn.py /tmp/look.bmp; }
           hinge() { tools/hinge/bin/hinge "$@"; }
-          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@"; }
+          show() { xcrun simctl launch --terminate-running-process "$HINGE_DEVICE" "$BUNDLE_ID" -demo "$@" -hours; }
           snap() {
             for try in 1 2 3 4 5 6; do hinge screenshot "shots/duo-$1.png"; drawn "shots/duo-$1.png" && try=drawn && break; sleep 4; done
             [ "$try" = drawn ] || dead="$dead $1(empty)"

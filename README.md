@@ -18,6 +18,7 @@ Screen Time API. Opening a lock means finishing a challenge you choose: wait, ma
 - When it ends, the lock opens and Holdfast returns you to the app if it knows its link
 - Friends (optional): share daily opens, walk-aways and opens left, plus badges, courses and lessons, through a Game Center leaderboard
 - Focus sessions shut every lock for 5 minutes to 4 hours and can't be stopped early. Shortcuts and Siri can start one
+- Screen time in hours by day, kind of app and app, drawn by Apple's report extension (`report.yml`, once Apple approves it)
 - A weekly review of opens and walk-aways, and an optional daily lesson reminder
 - Settings: light, afternoon, dark or automatic by time of day, plus a name and picture
 - Breathing timer, optional intention and "walked away" count
@@ -50,6 +51,11 @@ holder can do there:
 1. Get [Family Controls distribution](https://developer.apple.com/contact/request/family-controls-distribution)
    approved for the app and its three extensions.
 2. Create the App Group `group.com.dg21032.vault` and select it on all four app IDs.
+
+## App Store
+
+Run the "App Store screenshots" workflow, then the `store` lane from the "App Store Connect setup" workflow. It fills in
+the forms from `fastlane/store` and submits nothing. App privacy answers and EU trader status can only be given on the website.
 
 ## Limits set by iOS
 

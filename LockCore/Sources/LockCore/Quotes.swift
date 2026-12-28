@@ -41,7 +41,6 @@ public enum Quotes {
         ("Far better it is to dare mighty things, to win glorious triumphs, even though checkered by failure.", "Theodore Roosevelt", "The Strenuous Life, 1899"),
         ("I would rather be a rebel than a slave.", "Emmeline Pankhurst", "speech, 1913"),
         ("What does not kill me makes me stronger.", "Friedrich Nietzsche", "Twilight of the Idols"),
-        ("Never give in, never, never, never, never.", "Winston Churchill", "speech at Harrow School, 1941"),
     ].map { Quote(text: $0.0, author: $0.1, source: $0.2) }
 
     /// Who the AI writes in the spirit of, and what they're known for.

@@ -1,0 +1,31 @@
+# Hours of screen time. Left out until Apple approves Family Controls for this app ID: set WITH_REPORT=YES to include it.
+targets:
+  Holdfast:
+    dependencies: [{ target: Report }]
+  Report:
+    type: extensionkit-extension
+    platform: iOS
+    sources: [Extensions/Report, Shared, App/Usage.swift, App/Theme.swift, App/Spread.swift]
+    dependencies: [{ package: LockCore }]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.report"
+      configs:
+        Debug: { CODE_SIGN_STYLE: Automatic, CODE_SIGN_IDENTITY: Apple Development }
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore $(PRODUCT_BUNDLE_IDENTIFIER)
+    entitlements: # no App Group: iOS wouldn't let it write there anyway
+      path: Generated/Report.entitlements
+      properties: { com.apple.developer.family-controls: true }
+    info:
+      path: Generated/Report-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: Holdfast
+        AppGroup: group.${BUNDLE_ID}
+        EXAppExtensionAttributes: { EXExtensionPointIdentifier: com.apple.deviceactivityui.report-extension }
