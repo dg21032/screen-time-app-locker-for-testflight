@@ -60,7 +60,7 @@ enum Engine {
     /// Puts right anything a missed background callback left behind. Holds the file's lock throughout, so it can't
     /// undo a lock that's being opened at the same moment.
     static func repair() throws {
-        expire("Opening Holdfast")
+        if let result = try? sessions.check(now: Date()) { shut(result, "Opening Holdfast") }
         try file.update { state in
             applyShields(state)
             try syncMonitoring(state)
@@ -79,7 +79,6 @@ enum Engine {
     // MARK: Monitoring
 
     static let daily = DeviceActivityName("daily")
-    static func relockName(_ id: UUID) -> DeviceActivityName { .init("relock.\(id.uuidString)") }
 
     /// Registers daily limits and schedules with iOS. App only: call after locks change.
     static func syncMonitoring(_ state: AppState) throws {
@@ -112,67 +111,47 @@ enum Engine {
                 intervalEnd: DateComponents(hour: w[1] / 60, minute: w[1] % 60), repeats: true))
         }
 
-        let now = Date()
-        let open = state.openSessions(now: now), relocks = Dictionary(uniqueKeysWithValues: open.map { (relockName($0.key), $0.value) })
-        center.stopMonitoring(running.filter { $0.rawValue.hasPrefix("relock.") && relocks[$0] == nil })
-        // In case iOS dropped one.
-        for (name, end) in relocks where !running.contains(name) { try callBack(name, at: end) }
-        if open.isEmpty, state.focusEnd(now: now) == nil { center.stopMonitoring([backup]) } else if !running.contains(backup) { try? armBackup(state) }
+        try sessions.sync(state, now: Date())
     }
 
-    // iOS can deliver a callback late, early or never, and one missed callback used to leave an app open. So a session
-    // has several independent ones, and each of them only shuts what is really due (`AppState.expire`):
-    // - `relock.<id>`: at the end, again a minute later, and 16 minutes later
-    // - `backup`: at the end, then 1, 2, 4, 8 and 15 minutes later while the opened apps are still in use
-    // They're all set at the start, because one that iOS skips can't set the next.
-
-    /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
-    /// session ends. That way sessions can be any length, and its start relocks.
-    private static func callBack(_ name: DeviceActivityName, at date: Date) throws {
-        if isDemo { return }
-        let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
-        try DeviceActivityCenter().startMonitoring(name, during: DeviceActivitySchedule(
-            intervalStart: calendar.dateComponents(parts, from: date),
-            intervalEnd: calendar.dateComponents(parts, from: date + 16 * 60), repeats: false, warningTime: DateComponents(minute: 15)))
-    }
-
-    static let backup = DeviceActivityName("backup")
-
-    /// Minutes of extra use after which the apps are checked again. Events don't count toward iOS's limit of 20 schedules.
-    private static let extraUse = [0, 1, 2, 4, 8, 15]
-
-    /// Watches the session that ends first. Its warning comes at the end, and the interval goes on for long enough to count
-    /// the extra use, which also keeps it over iOS's minimum of 15 minutes.
-    static func armBackup(_ state: AppState) throws {
-        if isDemo { return }
-        let now = Date(), open = state.openSessions(now: now)
-        guard let next = (Array(open.values) + [state.focusEnd(now: now)].compactMap { $0 }).min() else { return }
-        // Without the date, unlike `callBack`: developers report that iOS skips some schedules that have one.
-        let parts: Set<Calendar.Component> = [.hour, .minute, .second]
-        let end = next + 17 * 60
-        var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
-        for lock in state.locks {
-            guard let until = open[lock.id], let s = lock.activitySelection else { continue }
-            let minutes = max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
-            for extra in extraUse {
-                let total = minutes + extra
-                events[.init("\(lock.id.uuidString).\(extra)")] = DeviceActivityEvent(
-                    applications: s.applicationTokens, categories: s.categoryTokens, webDomains: s.webDomainTokens,
-                    threshold: DateComponents(hour: total / 60, minute: total % 60))
-            }
+    /// iOS's side of `Sessions`, which decides which alarms there are.
+    private struct Schedules: AlarmCenter {
+        var running: Set<String> { isDemo ? [] : Set(DeviceActivityCenter().activities.map(\.rawValue)) }
+        func stop(_ names: [String]) {
+            if !isDemo { DeviceActivityCenter().stopMonitoring(names.map { DeviceActivityName($0) }) }
         }
-        try DeviceActivityCenter().startMonitoring(backup, during: DeviceActivitySchedule(
-            intervalStart: calendar.dateComponents(parts, from: now), intervalEnd: calendar.dateComponents(parts, from: end), repeats: false,
-            warningTime: DateComponents(minute: 17)), events: events)
+        func start(_ alarm: Alarm) throws {
+            if isDemo { return }
+            var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
+            for use in alarm.uses {
+                guard let s = use.lock.activitySelection else { continue }
+                for m in use.minutes {
+                    events[.init("\(use.lock.id.uuidString).\(m)")] = DeviceActivityEvent(
+                        applications: s.applicationTokens, categories: s.categoryTokens, webDomains: s.webDomainTokens,
+                        threshold: DateComponents(hour: m / 60, minute: m % 60))
+                }
+            }
+            try DeviceActivityCenter().startMonitoring(.init(alarm.name), during: schedule(alarm), events: events)
+        }
+    }
+    static func schedule(_ alarm: Alarm) -> DeviceActivitySchedule {
+        DeviceActivitySchedule(intervalStart: alarm.parts(alarm.start, calendar), intervalEnd: alarm.parts(alarm.end, calendar), repeats: false,
+                               warningTime: DateComponents(minute: alarm.warning))
     }
 
-    /// Shuts whatever is due. `source` says which callback got here, for the testers' log.
-    static func expire(_ source: String) {
+    private static var sessions: Sessions { Sessions(file: file, center: Schedules(), calendar: calendar) }
+
+    /// Every callback from iOS. Which one it was only matters for the testers' log.
+    static func alarm(_ name: DeviceActivityName, _ event: AlarmEvent) {
+        guard let result = try? sessions.alarm(name.rawValue, event, now: Date()) else { return }
+        shut(result, name.rawValue == Sessions.backup ? "Backup (\(event))" : event == .started ? "On time" : "Later try (\(event))")
+    }
+
+    private static func shut(_ result: (state: AppState, shut: [UUID: Date]), _ source: String) {
+        applyShields(result.state)
+        dropReminders(Array(result.shut.keys))
         let now = Date()
-        guard let (state, done) = try? file.update({ s in let done = s.expire(now: now); return (s, done) }) else { return }
-        applyShields(state)
-        dropReminders(Array(done.keys))
-        if let first = done.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
+        if let first = result.shut.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
     }
 
     // MARK: Testers' log
@@ -193,41 +172,22 @@ enum Engine {
     }
 
     static func open(_ ids: [UUID], minutes: Int, intention: String?) throws -> Date {
-        let (state, until) = try file.update { state in
-            var ends: [Date] = []
-            for id in ids {
-                let end = try state.open(id, minutes: minutes, intention: intention, now: Date(), calendar: calendar)
-                // If iOS can't promise to relock, this throws and everything stays shut.
-                try callBack(relockName(id), at: end)
-                ends.append(end)
-            }
-            return (state, ends.min() ?? Date())
-        }
+        let state = try sessions.open(ids, minutes: minutes, intention: intention, now: Date())
         applyShields(state)
-        try? armBackup(state)
-        if let first = state.openSessions(now: Date()).filter({ ids.contains($0.key) }).min(by: { $0.value < $1.value }) { remind(first.key, at: first.value, state) }
-        return until
+        guard let first = state.openSessions(now: Date()).filter({ ids.contains($0.key) }).min(by: { $0.value < $1.value }) else { return Date() }
+        remind(first.key, at: first.value, state)
+        return first.value
     }
 
-    static let focus = DeviceActivityName("focus")
-
     static func startFocus(minutes: Int) throws -> Date {
-        let (state, until) = try file.update { state in
-            let until = try state.startFocus(minutes: minutes, now: Date())
-            // If iOS can't promise to end it, this throws and nothing changes.
-            try callBack(focus, at: until)
-            return (state, until)
-        }
+        let state = try sessions.startFocus(minutes: minutes, now: Date())
         applyShields(state)
-        try? syncMonitoring(state) // drops the relocks of sessions it cut short
-        try? armBackup(state)
         dropReminders(state.locks.map(\.id))
-        return until
+        return state.focusEnd(now: Date()) ?? Date()
     }
 
     static func relock(_ id: UUID) throws {
-        applyShields(try file.update { $0.relock(id); return $0 })
-        DeviceActivityCenter().stopMonitoring([relockName(id)])
+        applyShields(try sessions.relock(id))
         dropReminders([id])
     }
 

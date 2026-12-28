@@ -1,0 +1,131 @@
+import Foundation
+
+/// One schedule given to iOS, which then calls Holdfast back when it starts, `warning` minutes before it ends, when it
+/// ends, and once apps were used for some minutes.
+public struct Alarm: Equatable, Sendable {
+    /// Counts use of what a lock covers, from the moment the alarm is set.
+    public struct Use: Equatable, Sendable { public let lock: Lock, minutes: [Int] }
+    public let name: String, start: Date, end: Date, warning: Int
+    /// Whether iOS is told the date or only the time of day.
+    public let dated: Bool
+    public let uses: [Use]
+
+    /// How the times are written for iOS.
+    public func parts(_ date: Date, _ calendar: Calendar) -> DateComponents {
+        calendar.dateComponents(dated ? [.year, .month, .day, .hour, .minute, .second] : [.hour, .minute, .second], from: date)
+    }
+}
+
+public enum AlarmEvent: Equatable, Sendable { case started, warned, ended, used }
+
+/// What sets alarms: iOS in the app, and a stand-in with iOS's bad habits in the tests.
+public protocol AlarmCenter {
+    var running: Set<String> { get }
+    func start(_ alarm: Alarm) throws
+    func stop(_ names: [String])
+}
+
+/// Opens locks for a while and makes sure they shut again.
+///
+/// iOS can call back late, early or never, and one missed callback used to leave an app open. So a session has several
+/// alarms, and each of them only shuts what is really due (`AppState.expire`):
+/// - `relock.<id>`: at the end, again a minute later, and 16 minutes later
+/// - `backup`: at the end, then 1, 2, 4, 8 and 15 minutes later while the opened apps are still in use
+/// They're all set at the start, because one that iOS skips can't set the next.
+public struct Sessions {
+    public static let relockPrefix = "relock.", backup = "backup", focus = "focus"
+    /// Minutes of extra use after which the apps are checked again. These don't count toward iOS's limit of 20 schedules.
+    static let extraUse = [0, 1, 2, 4, 8, 15]
+
+    let file: StateFile, center: any AlarmCenter, calendar: Calendar
+    public init(file: StateFile, center: any AlarmCenter, calendar: Calendar) {
+        (self.file, self.center, self.calendar) = (file, center, calendar)
+    }
+
+    public static func relockName(_ id: UUID) -> String { relockPrefix + id.uuidString }
+
+    /// iOS rejects intervals under 15 minutes, so the interval *starts* when the
+    /// session ends. That way sessions can be any length, and its start relocks.
+    static func ending(_ name: String, at end: Date) -> Alarm {
+        Alarm(name: name, start: end, end: end + 16 * 60, warning: 15, dated: true, uses: [])
+    }
+
+    /// Watches whatever ends first. Its warning comes at the end, and the interval goes on for long enough to count the
+    /// extra use, which also keeps it over iOS's minimum of 15 minutes. Written without the date, unlike the other alarm:
+    /// developers report that iOS skips some schedules that have one.
+    static func backup(for state: AppState, now: Date) -> Alarm? {
+        let open = state.openSessions(now: now)
+        guard let next = nextEnd(state, now: now) else { return nil }
+        let uses = state.locks.compactMap { lock in
+            open[lock.id].map { end in
+                let left = max(1, Int((end.timeIntervalSince(now) / 60).rounded(.up)))
+                return Alarm.Use(lock: lock, minutes: extraUse.map { left + $0 })
+            }
+        }
+        return Alarm(name: backup, start: now, end: next + 17 * 60, warning: 17, dated: false, uses: uses)
+    }
+
+    private static func nextEnd(_ state: AppState, now: Date) -> Date? {
+        (Array(state.openSessions(now: now).values) + [state.focusEnd(now: now)].compactMap { $0 }).min()
+    }
+
+    // MARK: Actions
+
+    public func open(_ ids: [UUID], minutes: Int, intention: String?, now: Date) throws -> AppState {
+        let state = try file.update { state in
+            for id in ids {
+                let end = try state.open(id, minutes: minutes, intention: intention, now: now, calendar: calendar)
+                // If iOS can't promise to relock, this throws and everything stays shut.
+                try center.start(Self.ending(Self.relockName(id), at: end))
+            }
+            return state
+        }
+        watch(state, now: now)
+        return state
+    }
+
+    public func startFocus(minutes: Int, now: Date) throws -> AppState {
+        let state = try file.update { state in
+            let end = try state.startFocus(minutes: minutes, now: now)
+            // If iOS can't promise to end it, this throws and nothing changes.
+            try center.start(Self.ending(Self.focus, at: end))
+            return state
+        }
+        try? sync(state, now: now) // drops the alarms of sessions it cut short
+        watch(state, now: now)
+        return state
+    }
+
+    public func relock(_ id: UUID) throws -> AppState {
+        let state = try file.update { $0.relock(id); return $0 }
+        center.stop([Self.relockName(id)])
+        return state
+    }
+
+    /// Drops alarms nobody needs and sets any that iOS lost.
+    public func sync(_ state: AppState, now: Date) throws {
+        let running = center.running, open = state.openSessions(now: now)
+        let needed = Dictionary(uniqueKeysWithValues: open.map { (Self.relockName($0.key), $0.value) })
+        center.stop(running.filter { $0.hasPrefix(Self.relockPrefix) && needed[$0] == nil })
+        for (name, end) in needed where !running.contains(name) { try center.start(Self.ending(name, at: end)) }
+        if Self.nextEnd(state, now: now) == nil { center.stop([Self.backup]) } else if !running.contains(Self.backup) { watch(state, now: now) }
+    }
+
+    private func watch(_ state: AppState, now: Date) {
+        if let alarm = Self.backup(for: state, now: now) { try? center.start(alarm) }
+    }
+
+    // MARK: Alarms
+
+    /// Any callback, or Holdfast being opened, comes here. Shuts whatever is due and returns when that should have been.
+    public func check(now: Date) throws -> (state: AppState, shut: [UUID: Date]) {
+        try file.update { state in let shut = state.expire(now: now); return (state, shut) }
+    }
+
+    public func alarm(_ name: String, _ event: AlarmEvent, now: Date) throws -> (state: AppState, shut: [UUID: Date]) {
+        let result = try check(now: now)
+        // Other sessions may end later. Leaves out one about to end, which its own alarm handles, so this can't go round and round.
+        if name == Self.backup, event == .warned, let next = Self.nextEnd(result.state, now: now), next > now + 30 { watch(result.state, now: now) }
+        return result
+    }
+}
