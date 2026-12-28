@@ -2,12 +2,12 @@ name: App Store Connect setup
 # Only talks to App Store Connect, so it needs no Mac. By hand only, and safe to run again.
 on:
   workflow_dispatch:
-    inputs: { lane: { type: choice, options: [review_status, store_status, store, submit, public_beta, game_center], required: true } }
+    inputs: { lane: { type: choice, options: [review_status, store_status, store, submit, public_beta, game_center, pro], required: true } }
 permissions: { contents: read }
 jobs:
   setup:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env: { BUNDLE_ID: com.dg21032.vault }
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,9 @@ jobs:
         continue-on-error: true # the forms can go in before the pictures exist
         uses: actions/checkout@v4
         with: { ref: store, path: store-shots }
+      - if: inputs.lane == 'pro' # App Review wants a picture of where it's sold
+        uses: actions/checkout@v4
+        with: { ref: screenshots, path: shots-pro }
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
       - run: ruby fastlane/quietly.rb bundle exec fastlane ${{ inputs.lane }}

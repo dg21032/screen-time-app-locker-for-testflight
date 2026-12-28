@@ -12,6 +12,7 @@ def app_store_connect
     key_id: ENV.fetch("ASC_KEY_ID").strip, issuer_id: ENV.fetch("ASC_ISSUER_ID").strip, key: ENV.fetch("ASC_KEY_P8").strip + "\n"
   )
   call = lambda do |method, path, body = nil|
+    token.refresh! if token.expired? # setting prices takes longer than one token lasts
     uri = URI("https://api.appstoreconnect.apple.com/#{path}")
     request = Net::HTTP.const_get(method).new(uri, "Authorization" => "Bearer #{token.text}", "Content-Type" => "application/json")
     request.body = JSON.generate(data: body[:data], **body.slice(:included)) if body
@@ -409,6 +410,103 @@ platform :ios do
       UI.user_error!("Apple refused some #{size} screenshots.") unless waiting.all? { |x| x["state"] == "COMPLETE" }
     end
     UI.success("The App Store forms are filled in. Nothing was submitted.")
+  end
+
+  desc "Create Holdfast Pro in App Store Connect: two subscriptions with a free week, and the lifetime purchase that codes unlock. Doesn't submit anything."
+  lane :pro do
+    call, must, link = app_store_connect
+    id = ENV.fetch("BUNDLE_ID")
+    app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
+    make = ->(path, type, attributes, links) { must.(call.("Post", path, { data: { type: type, attributes: attributes, relationships: links } }))["data"] }
+    # Sold wherever the app is.
+    places = must.(call.("Get", "v2/appAvailabilities/#{app}/territoryAvailabilities?include=territory&limit=200"))["data"]
+             .select { |t| t["attributes"]["available"] }.map { |t| t["relationships"]["territory"]["data"]["id"] }
+    everywhere = { data: places.map { |t| { type: "territories", id: t } } }
+    picture = File.expand_path("../shots-pro/shots/pro.png", __dir__)
+    note = "Opens from Settings > Your plan > See Holdfast Pro, or from anything marked as part of Pro."
+    show = lambda do |type, owner, name|
+      bytes = File.binread(picture)
+      shot = make.("v1/#{type}", type, { fileName: "pro.png", fileSize: bytes.bytesize }, { name => owner })
+      shot["attributes"]["uploadOperations"].each do |part|
+        uri = URI(part["url"])
+        request = Net::HTTP.const_get(part["method"].capitalize).new(uri, part["requestHeaders"].to_h { |h| [h["name"], h["value"]] })
+        request.body = bytes.byteslice(part["offset"], part["length"])
+        sent = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+        UI.user_error!("The review picture didn't upload: #{sent.code}") unless sent.code.to_i.between?(200, 299)
+      end
+      must.(call.("Patch", "v1/#{type}/#{shot['id']}", { data: { type: type, id: shot["id"], attributes: { uploaded: true, sourceFileChecksum: Digest::MD5.hexdigest(bytes) } } }))
+    end
+
+    group = must.(call.("Get", "v1/apps/#{app}/subscriptionGroups"))["data"].find { |g| g["attributes"]["referenceName"] == "Holdfast Pro" }
+    group ||= make.("v1/subscriptionGroups", "subscriptionGroups", { referenceName: "Holdfast Pro" }, { app: link.("apps", app) })
+    group = group["id"]
+    if must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptionGroupLocalizations"))["data"].empty?
+      make.("v1/subscriptionGroupLocalizations", "subscriptionGroupLocalizations", { name: "Holdfast Pro", locale: "en-US" }, { subscriptionGroup: link.("subscriptionGroups", group) })
+    end
+    have = must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"].to_h { |s| [s["attributes"]["productId"], s["id"]] }
+    [["yearly", "Pro, yearly", "ONE_YEAR", "39.99"], ["monthly", "Pro, monthly", "ONE_MONTH", "5.99"]].each do |key, name, period, price|
+      product = "#{id}.pro.#{key}"
+      # Both open the same things, so they share a level.
+      sub = have[product] || make.("v1/subscriptions", "subscriptions", { name: name, productId: product, subscriptionPeriod: period, familySharable: false, groupLevel: 1, reviewNote: note },
+                                   { group: link.("subscriptionGroups", group) })["id"]
+      me = link.("subscriptions", sub)
+      if must.(call.("Get", "v1/subscriptions/#{sub}/subscriptionLocalizations"))["data"].empty?
+        make.("v1/subscriptionLocalizations", "subscriptionLocalizations", { name: name, description: "Unlimited locks, every lesson and badges", locale: "en-US" }, { subscription: me })
+      end
+      if call.("Get", "v1/subscriptions/#{sub}/subscriptionAvailability")[0] == 404
+        make.("v1/subscriptionAvailabilities", "subscriptionAvailabilities", { availableInNewTerritories: true }, { subscription: me, availableTerritories: everywhere })
+      end
+      priced = must.(call.("Get", "v1/subscriptions/#{sub}/prices?include=territory&limit=200"))["data"].map { |p| p["relationships"]["territory"]["data"]["id"] }
+      points = must.(call.("Get", "v1/subscriptions/#{sub}/pricePoints?filter[territory]=USA&limit=2000"))["data"]
+      home = points.find { |p| p["attributes"]["customerPrice"].to_f == price.to_f } or UI.user_error!("Apple has no #{price} price.")
+      # Apple's own matching price in every other country.
+      match = must.(call.("Get", "v1/subscriptionPricePoints/#{home['id']}/equalizations?include=territory&limit=200"))["data"].to_h { |p| [p["relationships"]["territory"]["data"]["id"], p["id"]] }
+      match["USA"] = home["id"]
+      missing = places - priced
+      UI.user_error!("No price for #{missing - match.keys}") unless (missing - match.keys).empty?
+      missing.sort_by { |t| t == "USA" ? 0 : 1 }.each do |t|
+        make.("v1/subscriptionPrices", "subscriptionPrices", { startDate: nil, preserveCurrentPrice: false },
+              { subscription: me, territory: link.("territories", t), subscriptionPricePoint: link.("subscriptionPricePoints", match[t]) })
+      end
+      trials = must.(call.("Get", "v1/subscriptions/#{sub}/introductoryOffers?include=territory&limit=200"))["data"].map { |o| o.dig("relationships", "territory", "data", "id") }
+      (trials.include?(nil) ? [] : places - trials).each do |t|
+        make.("v1/subscriptionIntroductoryOffers", "subscriptionIntroductoryOffers", { duration: "ONE_WEEK", offerMode: "FREE_TRIAL", numberOfPeriods: 1 },
+              { subscription: me, territory: link.("territories", t) })
+      end
+      show.("subscriptionAppStoreReviewScreenshots", me, :subscription) unless call.("Get", "v1/subscriptions/#{sub}/appStoreReviewScreenshot")[1]["data"]
+    end
+
+    # Never offered in the app. Codes made for it give someone Pro for good.
+    product = "#{id}.pro.life"
+    life = must.(call.("Get", "v1/apps/#{app}/inAppPurchasesV2?limit=200"))["data"].find { |p| p["attributes"]["productId"] == product }
+    life ||= make.("v2/inAppPurchases", "inAppPurchases", { name: "Pro for life", productId: product, inAppPurchaseType: "NON_CONSUMABLE", familySharable: false,
+                                                            reviewNote: "Not sold in the app. It's given with offer codes, redeemed in Settings > Your plan > See Holdfast Pro > Redeem a code." }, { app: link.("apps", app) })
+    life = life["id"]
+    me = link.("inAppPurchases", life)
+    if must.(call.("Get", "v2/inAppPurchases/#{life}/inAppPurchaseLocalizations"))["data"].empty?
+      make.("v1/inAppPurchaseLocalizations", "inAppPurchaseLocalizations", { name: "Pro for life", description: "Everything in Holdfast Pro, for good", locale: "en-US" }, { inAppPurchaseV2: me })
+    end
+    if call.("Get", "v2/inAppPurchases/#{life}/inAppPurchaseAvailability")[0] == 404
+      make.("v1/inAppPurchaseAvailabilities", "inAppPurchaseAvailabilities", { availableInNewTerritories: true }, { inAppPurchase: me, availableTerritories: everywhere })
+    end
+    _, prices = call.("Get", "v2/inAppPurchases/#{life}/iapPriceSchedule?include=manualPrices")
+    unless (prices["included"] || []).any?
+      point = must.(call.("Get", "v2/inAppPurchases/#{life}/pricePoints?filter[territory]=USA&limit=2000"))["data"].find { |p| p["attributes"]["customerPrice"].to_f == 99.99 }["id"]
+      must.(call.("Post", "v1/inAppPurchasePriceSchedules", {
+        data: { type: "inAppPurchasePriceSchedules", relationships: { inAppPurchase: me, baseTerritory: link.("territories", "USA"), manualPrices: { data: [{ type: "inAppPurchasePrices", id: "${life}" }] } } },
+        included: [{ type: "inAppPurchasePrices", id: "${life}", attributes: { startDate: nil }, relationships: { inAppPurchaseV2: me, inAppPurchasePricePoint: link.("inAppPurchasePricePoints", point) } }]
+      }))
+    end
+    show.("inAppPurchaseAppStoreReviewScreenshots", me, :inAppPurchaseV2) unless call.("Get", "v2/inAppPurchases/#{life}/appStoreReviewScreenshot")[1]["data"]
+
+    must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"].each do |s|
+      at = must.(call.("Get", "v1/subscriptions/#{s['id']}/prices?include=subscriptionPricePoint,territory&limit=200"))
+      home = at["data"].find { |p| p["relationships"]["territory"]["data"]["id"] == "USA" }["relationships"]["subscriptionPricePoint"]["data"]["id"]
+      trials = must.(call.("Get", "v1/subscriptions/#{s['id']}/introductoryOffers?limit=200"))["data"]
+      UI.success("#{s['attributes'].slice('productId', 'subscriptionPeriod', 'state')} $#{at['included'].find { |p| p['id'] == home }['attributes']['customerPrice']} in the US, #{at['data'].length} of #{places.length} countries, " \
+                 "#{trials.length} free trials #{trials.map { |o| o['attributes'].values_at('duration', 'offerMode') }.uniq}")
+    end
+    UI.success("#{must.(call.('Get', "v2/inAppPurchases/#{life}"))['data']['attributes'].slice('productId', 'inAppPurchaseType', 'state')}")
   end
 
   desc "Sign a development build for the iPhones in devices.txt. Needs no Family Controls approval."
