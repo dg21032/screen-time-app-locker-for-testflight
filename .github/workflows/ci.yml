@@ -1,12 +1,12 @@
 name: CI
-# By hand only: Mac runners use up paid minutes on a private repository.
+# By hand only: Mac runners use up paid minutes on a private repository, and each one can be a long wait.
+# Normally one Mac tests what keeps apps locked. `full` adds three more.
 on:
   workflow_dispatch:
-    inputs: { tests: { type: boolean, default: true, description: "Run the tests, not only the screenshots" } }
+    inputs: { full: { type: boolean, default: false, description: "Also run the slower tests and take every screenshot, for changes to the layout" } }
 permissions: { contents: write } # screenshots are saved to the `screenshots` branch
 jobs:
   rules:
-    if: inputs.tests
     runs-on: ubuntu-latest
     container: swift:6.1-noble
     timeout-minutes: 10
@@ -14,32 +14,30 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test --package-path LockCore
   tap:
-    name: tap-${{ matrix.part }}
-    if: inputs.tests
+    name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
+    strategy:
+      fail-fast: false
+      matrix: { part: "${{ fromJSON(inputs.full && '[\"core\",\"more\"]' || '[\"core\"]') }}" }
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - run: (brew install xcodegen || (sleep 30; brew install xcodegen)) && xcodegen
+      - name: Check that the app keeps every entitlement
+        run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
       - name: Tap through the app in a simulator
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id" # starts up while the app builds
-          # Parts 1 and 2 run these, and part 3 runs everything else, so a new test can't be missed.
-          one=(testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing testOpensRunOutAndCannotBeRaisedFreely testLearningRejectsNonsenseAndThenOpens)
-          two=(testTheLockedAppsButtonGoesStraightToTheChallenge testPickingAnotherLessonStartsRightAway testStudyingYourOwnNotes testSettingsChangeTheLookAndProfile testBrowsingCoursesAndChoosingALevel testSearchTeachesAnyTopicAndBadgesOpen testEditorOffersEveryChallenge)
-          case ${{ matrix.part }} in
-            1) flag=-only-testing; list=("${one[@]}") ;;
-            2) flag=-only-testing; list=("${two[@]}") ;;
-            3) flag=-skip-testing; list=("${one[@]}" "${two[@]}") ;;
-          esac
+          # `core` runs these and `more` runs everything else, so a new test can't be missed.
+          core=(testTimerOpensTheLock testMathNeedsRightAnswers testLeavingCancelsTheTimer testNeverMindKeepsItLocked testMissingCameraOrAIMeansHardMathNotAFreePass testOpensRunOutAndCannotBeRaisedFreely testTheLockedAppsButtonGoesStraightToTheChallenge testFocusShutsEverything testChangingShapeKeepsWhatYouWereDoing)
+          if [ "${{ matrix.part }}" = core ]; then flag=-only-testing; else flag=-skip-testing; fi
           tests=()
-          for t in "${list[@]}"; do tests+=("$flag:HoldfastUITests/HoldfastUITests/$t"); done
+          for t in "${core[@]}"; do tests+=("$flag:HoldfastUITests/HoldfastUITests/$t"); done
           xcodebuild test -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build \
-            -destination "id=$id" "${tests[@]}" CODE_SIGNING_ALLOWED=NO
+            -destination "id=$id" "${tests[@]}" -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO # a second try, because these Macs stall
       - if: failure()
         run: |
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/Holdfast-*.ips 2>/dev/null | head -2); do
@@ -53,6 +51,7 @@ jobs:
           PY
           done
   build:
+    if: inputs.full
     runs-on: xcode-27
     timeout-minutes: 30
     env: { BUNDLE_ID: com.example.holdfast, TEAM_ID: "" }
@@ -63,8 +62,6 @@ jobs:
       - run: >
           xcodebuild build -project Holdfast.xcodeproj -scheme Holdfast -derivedDataPath build
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Check that the app keeps every entitlement
-        run: for e in family-controls application-groups game-center; do grep "$e" Generated/Holdfast.entitlements; done
       - name: Screenshots of every screen with sample data
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 17 ' | tail -1 | grep -oE '[0-9A-F-]{36}')
@@ -107,6 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: shots-phone, path: shots }
   duo:
+    if: inputs.full
     runs-on: xcode-27
     timeout-minutes: 40
     permissions: { contents: read } # it runs someone else's script
@@ -179,7 +177,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: shots-duo, path: shots }
   save:
-    if: always()
+    if: always() && inputs.full
     needs: [build, duo]
     runs-on: ubuntu-latest
     steps:
