@@ -466,8 +466,9 @@ platform :ios do
       # Apple's own matching price in every other country.
       match = must.(call.("Get", "v1/subscriptionPricePoints/#{home['id']}/equalizations?include=territory&limit=200"))["data"].to_h { |p| [p["relationships"]["territory"]["data"]["id"], p["id"]] }
       match["USA"] = home["id"]
-      missing = places - priced
-      UI.user_error!("No price for #{missing - match.keys}") unless (missing - match.keys).empty?
+      UI.user_error!("No price for #{places - match.keys}") unless (places - match.keys).empty?
+      # Apple calls it unfinished until every country has a price, even those where it isn't sold.
+      missing = match.keys - priced
       missing.sort_by { |t| t == "USA" ? 0 : 1 }.each do |t|
         make.("v1/subscriptionPrices", "subscriptionPrices", { startDate: nil, preserveCurrentPrice: false },
               { subscription: me, territory: link.("territories", t), subscriptionPricePoint: link.("subscriptionPricePoints", match[t]) })
@@ -512,7 +513,7 @@ platform :ios do
       at = must.(call.("Get", "v1/subscriptions/#{s['id']}/prices?include=subscriptionPricePoint,territory&limit=200"))
       home = at["data"].find { |p| p["relationships"]["territory"]["data"]["id"] == "USA" }["relationships"]["subscriptionPricePoint"]["data"]["id"]
       trials = must.(call.("Get", "v1/subscriptions/#{s['id']}/introductoryOffers?limit=200"))["data"]
-      UI.success("#{s['attributes'].slice('productId', 'subscriptionPeriod', 'state')} $#{at['included'].find { |p| p['id'] == home }['attributes']['customerPrice']} in the US, #{at['data'].length} of #{places.length} countries, " \
+      UI.success("#{s['attributes'].slice('productId', 'subscriptionPeriod', 'state')} $#{at['included'].find { |p| p['id'] == home }['attributes']['customerPrice']} in the US, prices in #{at['data'].length} countries, sold in #{places.length}, " \
                  "#{trials.length} free trials #{trials.map { |o| o['attributes'].values_at('duration', 'offerMode') }.uniq}")
     end
     UI.success("#{must.(call.('Get', "v2/inAppPurchases/#{life}"))['data']['attributes'].slice('productId', 'inAppPurchaseType', 'state')}")
