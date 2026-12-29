@@ -3,13 +3,16 @@ name: Monitor The Situation
 # branch, waits for more pushes, and uploads commits marked [testflight] with this repository's App Store
 # Connect key. By hand only. It doesn't touch Holdfast. Results are saved on the `monitor-results` branch, and
 # the app's encrypted profile on `signing` beside Holdfast's.
+# The other choices fill in or check Monitor's App Store Connect pages and need no Mac.
 on:
   workflow_dispatch:
+    inputs: { job: { type: choice, options: [session, review_status, store_status, public_beta, store, draft, submit, withdraw], default: session } }
 permissions: { contents: write } # for `monitor-results` and `signing`
 # Its own group, because a session can last 2.5 hours and would hold up the other uploads.
-concurrency: { group: monitor, cancel-in-progress: false }
+concurrency: { group: "monitor-${{ inputs.job == 'session' && 'session' || 'store' }}", cancel-in-progress: false }
 jobs:
   session:
+    if: inputs.job == 'session'
     runs-on: xcode-27
     timeout-minutes: 175
     env: { RESULTS_BRANCH: monitor-results }
@@ -44,3 +47,24 @@ jobs:
           RESULTS_TOKEN: ${{ github.token }}
           UPLOADED_SHA: ${{ steps.work.outputs.sha }}
           UPLOAD: ${{ steps.upload.outcome }}
+  store:
+    if: inputs.job != 'session'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: dg21032/monitor-the-situation, ref: dev, persist-credentials: false }
+      - if: inputs.job == 'store'
+        continue-on-error: true # the forms can go in before the pictures exist
+        uses: actions/checkout@v4
+        with: { ref: monitor-results, path: store-shots, persist-credentials: false }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - run: ruby fastlane/quietly.rb bundle exec fastlane "$JOB"
+        env:
+          JOB: ${{ inputs.job }}
+          BUNDLE_ID: com.dg21032.monitorthesituation
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
