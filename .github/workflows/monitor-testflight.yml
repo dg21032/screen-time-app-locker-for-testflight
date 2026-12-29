@@ -6,7 +6,7 @@ name: Monitor The Situation
 # The other choices fill in or check Monitor's App Store Connect pages and need no Mac.
 on:
   workflow_dispatch:
-    inputs: { job: { type: choice, options: [session, review_status, store_status, public_beta, store, draft, submit, withdraw], default: session } }
+    inputs: { job: { type: choice, options: [session, review_status, store_status, public_beta, store, pro, draft, submit, withdraw], default: session } }
 permissions: { contents: write } # for `monitor-results` and `signing`
 # Its own group, because a session can last 2.5 hours and would hold up the other uploads.
 concurrency: { group: "monitor-${{ inputs.job == 'session' && 'session' || 'store' }}", cancel-in-progress: false }
@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { repository: dg21032/monitor-the-situation, ref: dev, persist-credentials: false }
-      - if: inputs.job == 'store'
+      - if: contains(fromJSON('["store", "pro"]'), inputs.job)
         continue-on-error: true # the forms can go in before the pictures exist
         uses: actions/checkout@v4
         with: { repository: dg21032/monitor-the-situation, ref: store, path: store-shots, persist-credentials: false }
