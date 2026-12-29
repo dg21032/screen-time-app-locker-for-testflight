@@ -289,7 +289,7 @@ platform :ios do
     end
   end
 
-  desc "Send the filled-in App Store version and the leaderboard to App Review. Only when the owner says so."
+  desc "Send the filled-in App Store version, the leaderboard and everything it sells to App Review. Only when the owner says so."
   lane :submit do |options|
     call, must, link = app_store_connect
     id = ENV.fetch("BUNDLE_ID")
@@ -441,7 +441,14 @@ platform :ios do
       }))
     end
 
-    build = must.(call.("Get", "v1/builds?filter[app]=#{app}&filter[processingState]=VALID&sort=-uploadedDate&limit=1"))["data"].first
+    # Always the newest one, so wait for Apple to finish with it rather than quietly taking the one before.
+    build = nil
+    30.times do
+      build = must.(call.("Get", "v1/builds?filter[app]=#{app}&sort=-uploadedDate&limit=1"))["data"].first
+      break unless build["attributes"]["processingState"] == "PROCESSING"
+      sleep 20
+    end
+    UI.user_error!("Build #{build['attributes']['version']} is #{build['attributes']['processingState']}.") unless build["attributes"]["processingState"] == "VALID"
     must.(call.("Patch", "v1/appStoreVersions/#{version}/relationships/build", { data: { type: "builds", id: build["id"] } }))
     UI.message("Build chosen: #{build['attributes']['version']}")
 
