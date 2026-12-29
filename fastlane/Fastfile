@@ -301,6 +301,7 @@ platform :ios do
     UI.user_error!("The open version is #{version['attributes']['versionString']}, but the app is #{number}. Run the store lane.") unless version["attributes"]["versionString"] == number
     build = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/build"))["data"]
     UI.message("Version #{number}, build #{build['attributes']['version']}")
+    UI.user_error!("Expected build #{ENV.fetch('BUILD')}.") unless build["attributes"]["version"] == ENV.fetch("BUILD")
     center = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/gameCenterAppVersion"))["data"]
     UI.user_error!("Game Center is off for this version. Run the game_center lane.") unless center&.dig("attributes", "enabled")
     detail = must.(call.("Get", "v1/apps/#{app}/gameCenterDetail"))["data"]["id"]
@@ -441,14 +442,14 @@ platform :ios do
       }))
     end
 
-    # Always the newest one, so wait for Apple to finish with it rather than quietly taking the one before.
+    # Apple lists a build a few minutes after it's uploaded, so wait for the right one instead of taking the newest.
     build = nil
-    30.times do
-      build = must.(call.("Get", "v1/builds?filter[app]=#{app}&sort=-uploadedDate&limit=1"))["data"].first
-      break unless build["attributes"]["processingState"] == "PROCESSING"
+    45.times do
+      build = must.(call.("Get", "v1/builds?filter[app]=#{app}&filter[version]=#{ENV.fetch('BUILD')}&limit=1"))["data"].first
+      break if build && build["attributes"]["processingState"] != "PROCESSING"
       sleep 20
     end
-    UI.user_error!("Build #{build['attributes']['version']} is #{build['attributes']['processingState']}.") unless build["attributes"]["processingState"] == "VALID"
+    UI.user_error!("Build #{ENV.fetch('BUILD')} is #{build ? build['attributes']['processingState'] : 'not at Apple'}.") unless build && build["attributes"]["processingState"] == "VALID"
     must.(call.("Patch", "v1/appStoreVersions/#{version}/relationships/build", { data: { type: "builds", id: build["id"] } }))
     UI.message("Build chosen: #{build['attributes']['version']}")
 
