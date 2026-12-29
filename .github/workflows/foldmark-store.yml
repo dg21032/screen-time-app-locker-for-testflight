@@ -1,0 +1,25 @@
+name: Foldmark App Store setup
+# Fills in the App Store forms of a different app, github.com/dg21032/foldmark, with this repository's
+# App Store Connect key. By hand only. The only thing it reads from Holdfast is the owner's review contact.
+on:
+  workflow_dispatch:
+    inputs: { lane: { type: choice, options: [store_status, store, draft, submit, withdraw], required: true }, build: { type: string, description: "Build number, for store, draft and submit" } }
+permissions: { contents: read }
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { BUNDLE_ID: com.dg21032.foldmark, CONTACT_FROM: com.dg21032.vault, BUILD: "${{ inputs.build }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: dg21032/foldmark, ref: main, persist-credentials: false }
+      - if: inputs.lane == 'store'
+        uses: actions/checkout@v4
+        with: { repository: dg21032/foldmark, ref: store, path: store-shots, persist-credentials: false }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - run: ruby fastlane/quietly.rb bundle exec fastlane ${{ inputs.lane }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
