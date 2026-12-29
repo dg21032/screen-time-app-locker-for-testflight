@@ -56,7 +56,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppGroup: group.${BUNDLE_ID}
         ITSAppUsesNonExemptEncryption: false
-        TesterSwitch: "YES" # NO in the build that goes to the App Store
         UILaunchScreen: { UIColorName: LaunchColor } # green for every look
         NSCameraUsageDescription: Holdfast counts your squats and push-ups with the camera. Video is never saved.
         NSMotionUsageDescription: Holdfast counts your steps when you choose walking to open a lock.

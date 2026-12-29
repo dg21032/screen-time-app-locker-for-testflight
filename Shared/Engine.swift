@@ -3,7 +3,6 @@ import FamilyControls
 import Foundation
 import LockCore
 import ManagedSettings
-import os
 import UserNotifications
 
 /// Applies LockCore's decisions to iOS. Used by the app and every extension.
@@ -62,7 +61,7 @@ enum Engine {
 
     /// Puts right anything a missed background callback left behind.
     static func repair() throws {
-        if let result = try? sessions.check(now: Date()) { shut(result, "Opening Holdfast") }
+        if let result = try? sessions.check(now: Date()) { shut(result) }
         try settle()
     }
 
@@ -155,65 +154,35 @@ enum Engine {
             }
             let schedule = DeviceActivitySchedule(intervalStart: Alarm.parts(alarm.start, calendar), intervalEnd: Alarm.parts(alarm.end, calendar),
                                                   repeats: true, warningTime: DateComponents(minute: alarm.warning))
-            do { try DeviceActivityCenter().startMonitoring(.init(alarm.name), during: schedule, events: events) } catch {
-                trace("\(alarm.name.prefix(6)) refused: \(error)")
-                throw error
-            }
-            let next = schedule.nextInterval.map { "\(clock($0.start)) to \(clock($0.end))" } ?? "never"
-            trace("Set \(alarm.name.prefix(6)), iOS says \(next)")
+            try DeviceActivityCenter().startMonitoring(.init(alarm.name), during: schedule, events: events)
         }
     }
     private static var sessions: Sessions { Sessions(file: file, center: Schedules(), calendar: calendar) }
 
-    /// Every callback from iOS. Which one it was only matters for the testers' log.
+    private static let heardKey = "heard"
+    private static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    /// Every callback from iOS.
     static func alarm(_ name: DeviceActivityName, _ event: AlarmEvent) {
         shared?.set(Date(), forKey: heardKey)
-        // First, so it's there even if iOS stops Holdfast right after. Without "Done", it did.
-        trace("Woken by \(name.rawValue.prefix(6)) \(event), \(os_proc_available_memory() / 1024) KB left")
-        let result: (state: AppState, shut: [UUID: Date])
-        do { result = try sessions.alarm(name.rawValue, event, now: Date()) } catch {
-            // The saved state can't be changed right now, but reading it is enough to lock whatever is over.
-            try? applyShields()
-            return trace("Locked without saving: \(error)")
-        }
-        shut(result, name.rawValue == Sessions.backup ? "Backup (\(event))" : event == .started ? "On time" : "Later try (\(event))")
-        trace("Done, \(os_proc_available_memory() / 1024) KB left")
+        // If the saved state can't be changed right now, reading it is still enough to lock whatever is over.
+        if let result = try? sessions.alarm(name.rawValue, event, now: Date()) { shut(result) } else { try? applyShields() }
     }
 
-    private static func shut(_ result: (state: AppState, shut: [UUID: Date]), _ source: String) {
+    private static func shut(_ result: (state: AppState, shut: [UUID: Date])) {
         applyShields(result.state)
         dropReminders(Array(result.shut.keys))
-        let now = Date()
-        if let first = result.shut.values.min() { note("\(source), \(Int(now.timeIntervalSince(first)))s after the end", now) }
     }
 
     /// The backup is already running when it's set, so iOS should wake the background part within moments. If it doesn't, the
-    /// alarm got lost, and then it's set again while Holdfast is still allowed to run. No answer after that ends up in the log.
+    /// alarm got lost, and then it's set again while Holdfast is still allowed to run.
     static func makeSure(since start: Date) async {
         if isDemo { return }
         for seconds in [2.0, 3, 5, 8] {
             try? await Task.sleep(for: .seconds(seconds))
-            if let heard = shared?.object(forKey: heardKey) as? Date, heard >= start { return trace("iOS answered") }
-            trace("No answer from iOS, setting it again")
+            if let heard = shared?.object(forKey: heardKey) as? Date, heard >= start { return }
             guard (try? await inBackground { try sessions.tryAgain(now: Date()) }) == true else { return }
         }
-    }
-
-    // MARK: Testers' log
-
-    private static let heardKey = "heard"
-    private static let notesKey = "relocks", tracesKey = "traces"
-    private static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
-    /// When the last few sessions really ended. No app names, and it never leaves the phone.
-    static var relocks: [String] { shared?.stringArray(forKey: notesKey) ?? [] }
-    /// What was asked of iOS and every time it woke Holdfast. Kept apart from the state, so it's written even if that can't be read.
-    static var traces: [String] { shared?.stringArray(forKey: tracesKey) ?? [] }
-    private static func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .standard) }
-    private static func note(_ text: String, _ now: Date) {
-        shared?.set(Array(([clock(now) + ": " + text] + relocks).prefix(8)), forKey: notesKey)
-    }
-    static func trace(_ text: String) {
-        shared?.set(Array(([clock(Date()) + ": " + text] + traces).prefix(24)), forKey: tracesKey)
     }
 
     // MARK: Actions

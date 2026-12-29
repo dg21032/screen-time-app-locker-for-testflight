@@ -161,17 +161,9 @@ struct PlanCard: View {
             case .free: BigButton(title: "See Holdfast Pro") { wanted = .locks }
             case .early: note("You had Holdfast before Pro existed, so it's yours for good.")
             case .life: note("Yours for life.")
-            case .tester: note("On because you're testing Holdfast.")
             case .subscriber(let until):
                 if let until { note("Paid until \(until.formatted(date: .abbreviated, time: .omitted)).") }
                 BigButton(title: "Manage subscription", prominent: false) { managing = true }
-            }
-            if store.canSwitch {
-                Toggle("Pro (testers only)", isOn: Binding(get: { store.testerPro }, set: store.setTesterPro)).fontWeight(.medium).tint(Theme.accent).frame(minHeight: 44)
-                Text("Last times a lock shut again (testers only)").fontWeight(.medium)
-                note(Engine.relocks.isEmpty ? "None yet" : Engine.relocks.joined(separator: "\n"))
-                Text("What iOS did in the background (testers only)").fontWeight(.medium)
-                note((["iOS \(UIDevice.current.systemVersion)"] + Engine.traces).joined(separator: "\n"))
             }
         }
         .proSheet($wanted)

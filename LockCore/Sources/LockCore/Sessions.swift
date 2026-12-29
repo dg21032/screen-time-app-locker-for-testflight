@@ -51,7 +51,7 @@ public struct Sessions {
 
     /// Watches whatever ends first. Its warning comes at the end, and the interval goes on for long enough to count the
     /// extra use, which also keeps it over iOS's minimum of 15 minutes. It starts a minute ago, so it's already running, and
-    /// iOS calls back right away. In the testers' log that shows whether the background part works at all.
+    /// iOS calls back right away. That's how `Engine.makeSure` knows the alarm wasn't lost.
     static func backup(for state: AppState, now: Date) -> Alarm? {
         let open = state.openSessions(now: now)
         guard let next = nextEnd(state, now: now) else { return nil }

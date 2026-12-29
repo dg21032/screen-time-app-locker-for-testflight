@@ -8,7 +8,7 @@ final class Store: ObservableObject {
     static let shared = Store()
 
     enum Access: Equatable {
-        case free, early, life, tester
+        case free, early, life
         case subscriber(until: Date?)
     }
     struct Offer: Identifiable, Equatable {
@@ -35,9 +35,6 @@ final class Store: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var buying = false
     @Published var problem: String?
-    /// TestFlight builds can switch Pro on and off, because there's nothing to buy yet.
-    @Published private(set) var canSwitch = false
-    @Published private(set) var testerPro = UserDefaults.standard.object(forKey: "testerPro") as? Bool ?? true
 
     var plan: Plan { Plan(isPro: access != .free) }
     private var products: [Product] = []
@@ -70,11 +67,6 @@ final class Store: ObservableObject {
             if owned.productID == Self.yearly || owned.productID == Self.monthly { found = .subscriber(until: owned.expirationDate) }
         }
         if found == .free, await wasEarly() { found = .early }
-        if found == .free, await isTester() {
-            if !canSwitch { Troubles.shared.start() }
-            canSwitch = true
-            if testerPro { found = .tester }
-        }
         if access != found { access = found }
     }
 
@@ -84,18 +76,6 @@ final class Store: ObservableObject {
               Plan.hadItBefore(firstBuild: app.originalAppVersion) else { return false }
         UserDefaults.standard.set(true, forKey: "early")
         return true
-    }
-    /// The switch is only in builds made for TestFlight, and never works for someone who got the app from the App Store.
-    private func isTester() async -> Bool {
-        guard Bundle.main.object(forInfoDictionaryKey: "TesterSwitch") as? String == "YES",
-              case .verified(let app)? = try? await AppTransaction.shared else { return false }
-        return app.environment != .production
-    }
-    func setTesterPro(_ on: Bool) {
-        testerPro = on
-        UserDefaults.standard.set(on, forKey: "testerPro")
-        access = on ? .tester : .free
-        Task { await refresh() }
     }
 
     // MARK: Buying
