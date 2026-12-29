@@ -258,6 +258,18 @@ platform :ios do
     beta = must.(call.("Get", "v1/apps/#{app}/betaAppReviewDetail"))["data"]["attributes"]
     UI.message("TestFlight contact filled in: #{%w[contactFirstName contactLastName contactPhone contactEmail].count { |k| !beta[k].to_s.empty? }} of 4")
 
+    # What Apple would review for each thing being sold.
+    must.(call.("Get", "v1/apps/#{app}/subscriptionGroups"))["data"].each do |g|
+      UI.message("Group versions: #{(call.("Get", "v1/subscriptionGroups/#{g['id']}/versions")[1]['data'] || []).map { |v| [v['type'], v['attributes']] }}")
+      must.(call.("Get", "v1/subscriptionGroups/#{g['id']}/subscriptions"))["data"].each do |s|
+        UI.message("#{s['attributes'].slice('productId', 'state')} versions: #{(call.("Get", "v1/subscriptions/#{s['id']}/versions")[1]['data'] || []).map { |v| [v['type'], v['attributes']] }}")
+      end
+    end
+    must.(call.("Get", "v1/apps/#{app}/inAppPurchasesV2?limit=200"))["data"].each do |p|
+      UI.message("#{p['attributes'].slice('productId', 'state')} versions: #{(call.("Get", "v2/inAppPurchases/#{p['id']}/versions")[1]['data'] || []).map { |v| [v['type'], v['attributes']] }}")
+    end
+    call.("Get", "v1/reviewSubmissions?filter[app]=#{app}&filter[platform]=IOS")[1]["data"].to_a.each { |s| UI.message("Submission: #{s['attributes'].slice('state', 'submittedDate')}") }
+
     # A made-up link is refused too. That shows what can go into one submission with a version.
     call.("Post", "v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems", relationships: { whichOnes: link.("apps", app) } } })
 

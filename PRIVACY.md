@@ -19,9 +19,13 @@ Friends is off until you turn it on. It then uses Apple's Game Center to share y
 
 Apple stores these totals, and its [privacy policy](https://www.apple.com/legal/privacy/) covers Game Center. The developer can see scores on the app's leaderboard, uses them only to make Friends work, and doesn't sell them or pass them to anyone. Turning Friends off in Holdfast replaces your shared totals with zeros.
 
+## Holdfast Pro
+
+Apple handles every payment, so Holdfast never sees your card or your Apple account details. The app asks Apple whether you have Pro and remembers the answer on your iPhone. The developer gets Apple's sales reports, which don't say who bought what.
+
 ## Deleting your data
 
-Deleting Holdfast from your iPhone deletes everything it saved there and removes every lock. You can turn off its access to Screen Time, the camera and motion at any time in Settings.
+Deleting Holdfast from your iPhone deletes everything it saved there and removes every lock. It doesn't cancel a subscription, so do that in your Apple account settings. You can turn off its access to Screen Time, the camera and motion at any time in Settings.
 
 ## Children
 
