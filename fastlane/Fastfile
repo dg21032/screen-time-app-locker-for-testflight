@@ -290,36 +290,61 @@ platform :ios do
   end
 
   desc "Send the filled-in App Store version and the leaderboard to App Review. Only when the owner says so."
-  lane :submit do
+  lane :submit do |options|
     call, must, link = app_store_connect
     id = ENV.fetch("BUNDLE_ID")
     app = must.(call.("Get", "v1/apps?filter[bundleId]=#{id}"))["data"].find { |a| a["attributes"]["bundleId"] == id }["id"]
     version = must.(call.("Get", "v1/apps/#{app}/appStoreVersions?limit=5"))["data"].find { |v| %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED].include?(v["attributes"]["appVersionState"]) }
     UI.user_error!("No version is waiting to be submitted.") unless version
     UI.user_error!("This version would go public by itself.") unless version["attributes"]["releaseType"] == "MANUAL"
+    number = File.read(File.join(__dir__, "../project.yml"))[/MARKETING_VERSION: "([\d.]+)"/, 1]
+    UI.user_error!("The open version is #{version['attributes']['versionString']}, but the app is #{number}. Run the store lane.") unless version["attributes"]["versionString"] == number
     build = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/build"))["data"]
-    UI.message("Version #{version['attributes']['versionString']}, build #{build['attributes']['version']}")
+    UI.message("Version #{number}, build #{build['attributes']['version']}")
     center = must.(call.("Get", "v1/appStoreVersions/#{version['id']}/gameCenterAppVersion"))["data"]
     UI.user_error!("Game Center is off for this version. Run the game_center lane.") unless center&.dig("attributes", "enabled")
     detail = must.(call.("Get", "v1/apps/#{app}/gameCenterDetail"))["data"]["id"]
     board = must.(call.("Get", "v1/gameCenterDetails/#{detail}/gameCenterLeaderboardsV2?limit=50"))["data"].find { |b| b["attributes"]["vendorIdentifier"] == "#{id}.points" }["id"]
-    scores = must.(call.("Get", "v2/gameCenterLeaderboards/#{board}/versions"))["data"].first
-    UI.message("Leaderboard: #{scores['attributes']}")
+
+    # Apple wants the first purchases reviewed together with the app, so everything goes into one submission.
+    group = must.(call.("Get", "v1/apps/#{app}/subscriptionGroups"))["data"].find { |g| g["attributes"]["referenceName"] == "Holdfast Pro" }["id"]
+    plans = must.(call.("Get", "v1/subscriptionGroups/#{group}/subscriptions"))["data"]
+    life = must.(call.("Get", "v1/apps/#{app}/inAppPurchasesV2?limit=200"))["data"].find { |x| x["attributes"]["productId"] == "#{id}.pro.life" }
+    UI.user_error!("Expected 2 subscriptions and Pro for life. Run the pro lane.") unless plans.length == 2 && life
+    latest = ->(path) { must.(call.("Get", "#{path}/versions"))["data"].max_by { |v| v["attributes"]["version"].to_i } }
+    wanted = [["the app", :appStoreVersion, version],
+              ["leaderboard", :gameCenterLeaderboardVersion, latest.("v2/gameCenterLeaderboards/#{board}")],
+              ["Holdfast Pro", :subscriptionGroupVersion, latest.("v1/subscriptionGroups/#{group}")],
+              *plans.map { |s| [s["attributes"]["productId"], :subscriptionVersion, latest.("v1/subscriptions/#{s['id']}")] },
+              [life["attributes"]["productId"], :inAppPurchaseVersion, latest.("v2/inAppPurchases/#{life['id']}")]]
 
     open = must.(call.("Get", "v1/reviewSubmissions?filter[app]=#{app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW"))["data"].first
     open ||= must.(call.("Post", "v1/reviewSubmissions", { data: { type: "reviewSubmissions", attributes: { platform: "IOS" }, relationships: { app: link.("apps", app) } } }))["data"]
-    added = must.(call.("Get", "v1/reviewSubmissions/#{open['id']}/items"))["data"].length
-    if added.zero?
-      { appStoreVersion: ["appStoreVersions", version["id"]], gameCenterLeaderboardVersion: ["gameCenterLeaderboardVersions", scores["id"]] }.each do |name, (type, target)|
-        must.(call.("Post", "v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems", relationships: {
-          reviewSubmission: link.("reviewSubmissions", open["id"]), name => link.(type, target)
-        } } }))
-      end
-    elsif added != 2
-      UI.user_error!("The draft submission holds #{added} of 2 items. Look at it before sending.")
+    # Apple only says what an item is when asked for it by name.
+    kinds = wanted.map { |x| x[1] }.uniq
+    held = lambda do
+      must.(call.("Get", "v1/reviewSubmissions/#{open['id']}/items?limit=50&include=#{kinds.join(',')}"))["data"].map { |i| kinds.map { |k| i.dig("relationships", k.to_s, "data", "id") }.compact.first }
+    end
+    before = held.()
+    wanted.each do |name, kind, item|
+      next if before.include?(item["id"])
+      code, = call.("Post", "v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: link.("reviewSubmissions", open["id"]), kind => link.(item["type"], item["id"]) } } })
+      UI.important("Apple didn't take #{name}.") unless code == 201
+    end
+    after = held.()
+    wanted.each { |name, _, item| UI.message("#{after.include?(item['id']) ? 'In' : 'MISSING'}: #{name} (was #{item['attributes'].values_at('state', 'appVersionState').compact.first})") }
+    UI.user_error!("The draft holds #{after.length} items, and #{wanted.length} should be in it. Nothing was sent.") unless after.sort_by(&:to_s) == wanted.map { |x| x[2]["id"] }.sort
+    if options[:draft]
+      UI.success("The draft is complete. Nothing was sent.")
+      next
     end
     sent = must.(call.("Patch", "v1/reviewSubmissions/#{open['id']}", { data: { type: "reviewSubmissions", id: open["id"], attributes: { submitted: true } } }))["data"]
     UI.success("Sent to App Review: #{sent['attributes']['state']}")
+  end
+
+  desc "Put the app and everything it sells into one draft for App Review, without sending it."
+  lane :draft do
+    submit(draft: true)
   end
 
   desc "Take the waiting version back from App Review. Only when the owner says so."
