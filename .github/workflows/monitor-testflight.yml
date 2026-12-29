@@ -42,11 +42,36 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       # Reports the upload, then keeps the Mac for the next push.
       - if: steps.work.outputs.release == 'true'
+        id: again
         run: bash tools/mac_session.sh
         env:
           RESULTS_TOKEN: ${{ github.token }}
           UPLOADED_SHA: ${{ steps.work.outputs.sha }}
           UPLOAD: ${{ steps.upload.outcome }}
+      - if: steps.again.outputs.release == 'true'
+        uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      # A second upload in the same session. Again, only this step can see the App Store Connect key.
+      - id: upload2
+        if: steps.again.outputs.release == 'true'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export BUILD_NUMBER=$(( ($(date +%s) - 1767225600) / 60 ))
+          ruby fastlane/quietly.rb bundle exec fastlane beta 2>&1 | tee "$RUNNER_TEMP/upload.log"
+        env:
+          BUNDLE_ID: com.dg21032.monitorthesituation
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GITHUB_TOKEN: ${{ github.token }}
+      # Reports the upload, then keeps the Mac for the next push.
+      - if: steps.again.outputs.release == 'true'
+        run: bash tools/mac_session.sh
+        env:
+          RESULTS_TOKEN: ${{ github.token }}
+          UPLOADED_SHA: ${{ steps.again.outputs.sha }}
+          UPLOAD: ${{ steps.upload2.outcome }}
   store:
     if: inputs.job != 'session'
     runs-on: ubuntu-latest
