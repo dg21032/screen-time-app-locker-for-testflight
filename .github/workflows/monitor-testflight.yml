@@ -83,7 +83,7 @@ jobs:
       - if: inputs.job == 'store'
         continue-on-error: true # the forms can go in before the pictures exist
         uses: actions/checkout@v4
-        with: { ref: monitor-results, path: store-shots, persist-credentials: false }
+        with: { repository: dg21032/monitor-the-situation, ref: store, path: store-shots, persist-credentials: false }
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3", bundler-cache: true }
       - run: ruby fastlane/quietly.rb bundle exec fastlane "$JOB"
