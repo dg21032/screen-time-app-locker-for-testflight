@@ -59,6 +59,7 @@ struct ProgressTab: View {
         let state = model.state, now = Date()
         TabPage(title: "Progress") {
             TodayCard(now: now)
+            TrackCard(state: state, now: now)
             if UsageCard.isAvailable { UsageCard() }
             WeekCard(state: state, now: now)
             if !state.locks.isEmpty {

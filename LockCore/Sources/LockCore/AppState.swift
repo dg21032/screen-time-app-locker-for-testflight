@@ -10,9 +10,8 @@ public struct AppState: Codable, Sendable {
     public static let maxLocks = 48
     /// The app uses a wait the moment it ends. Anything older is stale, so opens can't be banked.
     public static let claimWindow: TimeInterval = 60
-    /// Changing or deleting a lock takes this long, whatever the lock's own challenge is.
-    public static let editWaitSeconds = 10
     public static let editWindow: TimeInterval = 10 * 60
+    static let maxMarks = 500
     public static let routeWindow: TimeInterval = 10 * 60
 
     public private(set) var locks: [Lock] = []
@@ -23,12 +22,15 @@ public struct AppState: Codable, Sendable {
     /// The app fills this in from `History`. It's never saved here.
     public var older: [LogEvent] = []
     public var events: [LogEvent] { older + recent }
-    private enum CodingKeys: String, CodingKey { case locks, runtime, recent = "events", learnedLog, focusUntil, focusLog, startedAt, route }
+    private enum CodingKeys: String, CodingKey { case locks, runtime, recent = "events", learnedLog, focusUntil, focusLog, startedAt, route, trackLog }
     /// Newest first. Optional so state saved by earlier builds still loads.
     private var learnedLog: [Learned]?
     /// Every lock is shut until then, whatever its rule. Optional, like the log, for earlier builds.
     private var focusUntil: Date?
     private var focusLog: [FocusSession]?
+    /// Oldest first. Optional, like the log, for earlier builds.
+    private var trackLog: [TrackMark]?
+    public var trackMarks: [TrackMark] { trackLog ?? [] }
     public var startedAt: Date
     /// Set by the shield when someone asks to open what it's covering.
     public var route: Route?
@@ -138,9 +140,11 @@ public struct AppState: Codable, Sendable {
         try validate(locks + [lock], changed: lock)
         locks.append(lock)
         runtime[lock.id] = Runtime()
+        track(now: now)
     }
 
-    public mutating func update(_ lock: Lock, now: Date) throws {
+    /// `fewerApps` is for the caller to say, because only iOS can read what a lock covers.
+    public mutating func update(_ lock: Lock, fewerApps: Bool = false, now: Date) throws {
         guard focusEnd(now: now) == nil else { throw LockError.focusing }
         guard let i = locks.firstIndex(where: { $0.id == lock.id }) else { throw LockError.notFound }
         guard canEdit(lock.id, now: now) else { throw LockError.notEditable }
@@ -152,15 +156,39 @@ public struct AppState: Codable, Sendable {
             runtime[lock.id]?.limitReachedDay = nil
         }
         runtime[lock.id]?.editableUntil = nil // one wait, one change
+        if let slip = locks[i].slip(to: lock, fewerApps: fewerApps) { mark(slip, lock.name, now: now) }
         locks = next
+        track(now: now)
     }
 
     public mutating func delete(_ id: UUID, now: Date) throws {
         guard focusEnd(now: now) == nil else { throw LockError.focusing }
-        _ = try lock(id)
+        let old = try lock(id)
         guard canEdit(id, now: now) else { throw LockError.notEditable }
+        if old.enabled { mark(.deleted, old.name, now: now) }
         locks.removeAll { $0.id == id }
         runtime[id] = nil
+        track(now: now)
+    }
+
+    /// Notes when days start or stop counting. Also called when the app opens, because Screen Time access can be taken away
+    /// in Settings, and because locks from before this existed have no mark yet.
+    public mutating func track(accessOff: Bool = false, now: Date) {
+        let counting = trackMarks.last { !$0.kind.isSlip }?.kind == .started
+        let locked = !accessOff && locks.contains(where: \.enabled)
+        guard counting != locked else { return }
+        if accessOff { mark(.accessOff, nil, now: now) }
+        mark(locked ? .started : .stopped, nil, now: now)
+    }
+
+    private mutating func mark(_ kind: TrackMark.Kind, _ name: String?, now: Date) {
+        var all = trackMarks + [TrackMark(date: now, kind: kind, lock: name)]
+        // The background part loads this too, so it can't grow for ever. What's left still has to begin with a start.
+        if all.count > Self.maxMarks {
+            all.removeFirst(all.count - Self.maxMarks)
+            if all[0].kind != .started { all[0] = TrackMark(date: all[0].date, kind: .started, lock: nil) }
+        }
+        trackLog = all
     }
 
     private func validate(_ all: [Lock], changed: Lock) throws {
@@ -197,7 +225,7 @@ public struct AppState: Codable, Sendable {
         if purpose == .open, covering.contains(where: { opensLeft($0, now: now, calendar: calendar) == 0 }) {
             throw LockError.noOpensLeft
         }
-        let stages = purpose == .edit ? [.timer(seconds: Self.editWaitSeconds)] : Challenge.merged(covering.map(\.challenge))
+        let stages = purpose == .edit ? [.timer(seconds: covering.map(\.challenge.editWait).max() ?? Challenge.defaultEditWait)] : Challenge.merged(covering.map(\.challenge))
         var ready = Date.distantFuture
         if stages.count == 1, case .timer(let seconds) = stages[0] { ready = now + TimeInterval(seconds) }
         let r = WaitRequest(purpose: purpose, startedAt: now, readyAt: ready, stages: stages, stageStartedAt: now)
@@ -246,6 +274,8 @@ public struct AppState: Codable, Sendable {
             throw LockError.tooManyUnlocked
         }
         let length = min(max(1, minutes), lock.maxSessionMinutes)
+        // With a daily limit there's nothing to open until the limit is used up.
+        if case .dailyLimit = lock.rule, shouldShield(lock, now: now, calendar: calendar) { mark(.overLimit, lock.name, now: now) }
         let until = Self.onTheMinute(now + TimeInterval(length * 60))
         runtime[id]?.request = nil
         runtime[id]?.unlockedUntil = until

@@ -90,6 +90,9 @@ final class Model: ObservableObject {
         // First, because someone who tapped the button on a locked app is waiting for this.
         takeRequest()
         do { older = try Engine.history.collect(from: Engine.file, now: Date()) } catch { alert("Your history couldn't be read", error.localizedDescription) }
+        // Only a clear no counts. Right after the app starts, iOS can say it doesn't know yet.
+        let accessOff = !Engine.isDemo && AuthorizationCenter.shared.authorizationStatus == .denied
+        if authorized || accessOff { try? Engine.file.update { $0.track(accessOff: accessOff, now: Date()) } }
         reload()
         do { learn = try Engine.learning.read(); Reminders.refresh(learn) } catch { alert("Your lessons couldn't be read", error.localizedDescription) }
         do { notes = try Engine.notes.read() } catch { alert("Your notes couldn't be read", error.localizedDescription) }
@@ -246,10 +249,10 @@ final class Model: ObservableObject {
     }
 
     /// Returns false if the lock couldn't be saved.
-    func save(_ lock: Lock, isNew: Bool) -> Bool {
+    func save(_ lock: Lock, isNew: Bool, fewerApps: Bool = false) -> Bool {
         var saved = false
         attempt {
-            try Engine.file.update { if isNew { try $0.add(lock, now: Date()) } else { try $0.update(lock, now: Date()) } }
+            try Engine.file.update { if isNew { try $0.add(lock, now: Date()) } else { try $0.update(lock, fewerApps: fewerApps, now: Date()) } }
             saved = true
         }
         if saved { Task { await ask { try Engine.settle() } } }

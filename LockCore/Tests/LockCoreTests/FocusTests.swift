@@ -36,7 +36,7 @@ final class FocusTests: XCTestCase {
         var (s, a, _, _) = try make()
         let now = at(12)
         // An edit already unlocked beforehand doesn't help either.
-        try s.startWait(a.id, purpose: .edit, now: now - 20, calendar: cal)
+        try s.startWait(a.id, purpose: .edit, now: now - 65, calendar: cal)
         try s.beginEdit(a.id, now: now - 5)
         XCTAssertTrue(s.canEdit(a.id, now: now))
         _ = try s.startFocus(minutes: 60, now: now)

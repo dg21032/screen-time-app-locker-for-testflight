@@ -1,5 +1,7 @@
 • Lock an app, then open it with each challenge: wait, math, learn and move
 • Leave halfway through a challenge and check that the app stays locked
+• Change a lock: it now takes as long as the lock's own timer, or 10 seconds without one
+• Look at On track in Progress, and add an open to a lock to see it end your run
 • Add a PDF or photos of your notes in Learn, then take a lesson from them
 • Connect Game Center in Friends and add someone you know
 

@@ -232,9 +232,10 @@ struct EditorView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(itemCount == 0 ? "Choose something to lock" : "\(challenge.short), then up to \(shortTime(maxSession * 60))")
                     .font(.subheadline.weight(.medium))
-                Text(original == nil ? "After you save, any change takes a \(AppState.editWaitSeconds)-second wait first."
-                                     : "You can save once. Another change takes another \(AppState.editWaitSeconds)-second wait.")
+                Text(original == nil ? "After you save, you have to wait \(waitText(challenge.editWait)) to change it."
+                                     : "You can save once. To change it again, you have to wait \(waitText(challenge.editWait)).")
                     .font(.footnote).foregroundStyle(Theme.dim)
+                if let endsRun { Text(endsRun).font(.footnote).foregroundStyle(Theme.signal) }
             }
             BigButton(title: needs == nil ? "Save" : "Save with Pro", icon: "checkmark") { if let needs { wanted = needs } else { save() } }.disabled(!canSave)
         }
@@ -323,13 +324,31 @@ struct EditorView: View {
             .pickerStyle(.wheel).frame(maxWidth: .infinity).clipped()
     }
 
+    private func lock(_ data: Data) -> Lock {
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        return Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
+                    rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
+                    opensPerDay: opens, enabled: enabled, task: challenge)
+    }
+
+    /// Something was taken out. Swapping apps for their whole category isn't that.
+    private var fewerApps: Bool {
+        guard let before = original?.activitySelection else { return false }
+        return selection.categoryTokens.isSubset(of: before.categoryTokens)
+            && !(before.categoryTokens.isSubset(of: selection.categoryTokens) && before.applicationTokens.isSubset(of: selection.applicationTokens)
+                && before.webDomainTokens.isSubset(of: selection.webDomainTokens))
+    }
+
+    /// Said before saving, so a run never ends by surprise.
+    private var endsRun: String? {
+        guard let original, let slip = original.slip(to: lock(original.selection), fewerApps: fewerApps) else { return nil }
+        let run = model.state.onTrack
+        return run > 0 ? "\(slip.reason(nil)). That ends your run of \(dayCount(run)) on track." : nil
+    }
+
     private func save() {
         guard let data = try? JSONEncoder().encode(selection) else { return }
-        let typed = name.trimmingCharacters(in: .whitespaces)
-        let lock = Lock(id: original?.id ?? UUID(), name: typed.isEmpty ? "My apps" : typed, selection: data,
-                        rule: rule, waitSeconds: waitSeconds, maxSessionMinutes: maxSession,
-                        opensPerDay: opens, enabled: enabled, task: challenge)
-        if model.save(lock, isNew: original == nil) { dismiss() }
+        if model.save(lock(data), isNew: original == nil, fewerApps: fewerApps) { dismiss() }
     }
 }
 

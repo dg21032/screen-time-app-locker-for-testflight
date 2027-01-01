@@ -178,13 +178,13 @@ final class LockCoreTests: XCTestCase {
         l = Lock(id: l.id, name: "Social", selection: Data([1]), waitSeconds: 60, opensPerDay: 50)
         XCTAssertThrowsError(try s.update(l, now: at(1) + 1), "not even right after creating it")
         try s.startWait(l.id, purpose: .edit, now: at(12), calendar: cal)
-        XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12) + 9))
-        try s.beginEdit(l.id, now: at(12) + 10)
+        XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12) + 59))
+        try s.beginEdit(l.id, now: at(12) + 60)
         XCTAssertNoThrow(try s.update(l, now: at(12, 2)))
         XCTAssertThrowsError(try s.update(l, now: at(12, 2)), "one wait, one change")
         XCTAssertThrowsError(try s.delete(l.id, now: at(12, 2)))
     }
-    func testChangingAnyLockIsATenSecondTimer() throws {
+    func testChangingALockWithoutATimerTakesTenSeconds() throws {
         var s = AppState(startedAt: at(0))
         let l = Lock(name: "M", selection: Data(), waitSeconds: 90, task: .math(level: .easy, count: 1))
         try s.add(l, now: at(1))
@@ -195,6 +195,17 @@ final class LockCoreTests: XCTestCase {
         XCTAssertNoThrow(try s.beginEdit(l.id, now: at(12, 2)))
         s.cancelWait(l.id, now: at(12, 3))
         XCTAssertEqual(try s.startWait(l.id, purpose: .open, now: at(12, 3), calendar: cal).stages, [.math(level: .easy, count: 1)])
+    }
+    func testChangingATimerLockTakesAsLongAsItsTimer() throws {
+        for seconds in [5, 15, 600] {
+            var (s, l) = try make(wait: seconds)
+            XCTAssertEqual(try s.startWait(l.id, purpose: .edit, now: at(12), calendar: cal).stages, [.timer(seconds: seconds)])
+            XCTAssertThrowsError(try s.beginEdit(l.id, now: at(12) + Double(seconds) - 1))
+            XCTAssertNoThrow(try s.beginEdit(l.id, now: at(12) + Double(seconds)))
+            // A new timer counts from the next change on.
+            try s.update(Lock(id: l.id, name: "Social", selection: Data(), task: .timer(seconds: 20)), now: at(12) + Double(seconds))
+            XCTAssertEqual(try s.startWait(l.id, purpose: .edit, now: at(13), calendar: cal).stages, [.timer(seconds: 20)])
+        }
     }
     func testFileRoundTripRollbackAndCorruption() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

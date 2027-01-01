@@ -80,7 +80,14 @@ enum Demo {
         let social = Lock(name: "Social", selection: Data(), waitSeconds: 60, task: .learn(topic: "History", count: 3))
         let video = Lock(name: "Video", selection: Data(), waitSeconds: 30, maxSessionMinutes: 30, task: .math(level: .medium, count: 5))
         let work = Lock(name: "News", selection: Data(), rule: .dailyLimit(minutes: 30), waitSeconds: 300, task: .move(kind: .squats, count: 10))
-        for lock in [social, video, work] { try? s.add(lock, now: now - 3600) }
+        for lock in [social, video, work] { try? s.add(lock, now: now - 20 * 86400) }
+        // Gave in once, nine days ago.
+        var easier = social; easier.maxSessionMinutes = 30
+        let slip = now - 9 * 86400
+        _ = try? s.startWait(social.id, purpose: .edit, now: slip, calendar: calendar)
+        _ = try? s.completeStage([social.id], now: slip + 60)
+        try? s.beginEdit(social.id, now: slip + 60)
+        try? s.update(easier, now: slip + 61)
         // Two weeks of ups and downs for the charts.
         for back in stride(from: 13, through: 1, by: -1) {
             let day = now - Double(back) * 86400

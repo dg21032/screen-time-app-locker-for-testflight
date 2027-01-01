@@ -15,6 +15,13 @@ public enum Challenge: Codable, Hashable, Sendable {
     /// switching something off in Settings is never an easy way in.
     public static let fallback = Challenge.math(level: .hard, count: 10)
 
+    /// How long changing or deleting a lock takes: as long as its timer, or this when it opens some other way.
+    public static let defaultEditWait = 10
+    public var editWait: Int {
+        if case .timer(let seconds) = self { return seconds }
+        return Self.defaultEditWait
+    }
+
     public var isValid: Bool {
         switch self {
         case .timer(let s): return s > 0

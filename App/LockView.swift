@@ -39,6 +39,9 @@ struct LockView: View {
             .sheet(isPresented: $editing) { EditorView(lock: lock) }
             .confirmationDialog("Delete \(lock.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete lock", role: .destructive) { Task { await model.ask { try Engine.delete(id) } }; dismiss() }
+            } message: {
+                let run = model.state.onTrack
+                if lock.enabled, run > 0 { Text("This ends your run of \(dayCount(run)) on track.") }
             }
         }
     }
@@ -61,7 +64,7 @@ struct LockView: View {
                 Text("You can change or delete it after focus.").foregroundStyle(Theme.dim)
             } else {
                 Text("Change or delete it").fontWeight(.medium)
-                Text("Wait \(AppState.editWaitSeconds) seconds first, then you can save one change.")
+                Text("Wait \(waitText(lock.challenge.editWait)) first, then you can save one change.")
                     .font(.subheadline).foregroundStyle(Theme.dim)
                 BigButton(title: "Change this lock", prominent: false) { model.begin([id], purpose: .edit) }
             }

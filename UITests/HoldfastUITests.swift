@@ -87,6 +87,12 @@ final class HoldfastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "after the wait")
         app.buttons["Edit"].tap()
         XCTAssertTrue(app.staticTexts["3 opens a day"].waitForExistence(timeout: 5))
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ends your run'")).firstMatch
+        XCTAssertFalse(warning.exists)
+        let more = app.buttons["More, 3 opens a day"]
+        for _ in 0..<4 where !more.isHittable { app.swipeUp() }
+        more.tap()
+        XCTAssertTrue(warning.waitForExistence(timeout: 5), "says so before saving")
     }
 
     func testChangingAMathLockIsOnlyATimer() {
@@ -356,6 +362,7 @@ final class HoldfastUITests: XCTestCase {
     func testTabsAndPractice() {
         launch()
         app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.staticTexts["On track"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Opens left today"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Friends"].tap()
         XCTAssertTrue(app.buttons["Connect Game Center"].waitForExistence(timeout: 5), "nothing is shared until you ask")

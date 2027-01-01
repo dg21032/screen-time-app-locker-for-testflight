@@ -20,7 +20,7 @@
 
 **I want a refund.** Apple handles refunds at [reportaproblem.apple.com](https://reportaproblem.apple.com).
 
-**I want to remove a lock.** Open the lock, tap "Change this lock", wait 10 seconds, then delete it. During a focus session you have to wait until it ends.
+**I want to remove a lock.** Open the lock, tap "Change this lock", wait the time it shows, then delete it. During a focus session you have to wait until it ends.
 
 **I want to remove everything.** Delete Holdfast from your iPhone. Every lock goes with it.
 
