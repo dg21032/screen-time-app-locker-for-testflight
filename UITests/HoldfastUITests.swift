@@ -90,8 +90,13 @@ final class HoldfastUITests: XCTestCase {
         let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ends your run'")).firstMatch
         XCTAssertFalse(warning.exists)
         let more = app.buttons["More, 3 opens a day"]
-        for _ in 0..<4 where !more.isHittable { app.swipeUp() }
+        // Clear of the save bar, which counts as tappable through. Dragged by the edge, because the middle would turn the wheels.
+        let bar = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'You can save once'")).firstMatch
+        for _ in 0..<5 where more.frame.maxY > bar.frame.minY - 60 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.55)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)))
+        }
         more.tap()
+        XCTAssertTrue(app.staticTexts["4 opens a day"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(warning.waitForExistence(timeout: 5), "says so before saving")
     }
 
