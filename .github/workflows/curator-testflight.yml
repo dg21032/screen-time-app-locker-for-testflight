@@ -1,0 +1,97 @@
+name: Curator
+# Works on a different app, github.com/dg21032/curator, with this repository's App Store Connect key. By hand only.
+# It doesn't touch Holdfast. `session` is the only job that uses a Mac: it builds and tests Curator's `main` branch, waits
+# for more pushes, and uploads commits marked [testflight]. Results are saved on the `curator-results` branch, and the app's
+# encrypted profile on `signing` beside Holdfast's. The other choices need no Mac.
+on:
+  workflow_dispatch:
+    inputs: { job: { type: choice, options: [session, register, status, public_beta, store, pro, review_status], default: session } }
+permissions: { contents: write } # for `curator-results` and `signing`
+concurrency: { group: "curator-${{ inputs.job == 'session' && 'session' || 'store' }}", cancel-in-progress: false }
+jobs:
+  register:
+    if: inputs.job == 'register'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - name: Register the app ID, and say whether the app exists yet
+        run: |
+          cat > register.rb <<'RUBY'
+          require "spaceship"
+          id = ENV.fetch("BUNDLE_ID")
+          Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+            key_id: ENV["ASC_KEY_ID"].strip, issuer_id: ENV["ASC_ISSUER_ID"].strip, key: ENV["ASC_KEY_P8"].strip + "\n")
+          found = Spaceship::ConnectAPI::BundleId.find(id)
+          found ||= Spaceship::ConnectAPI::BundleId.create(name: "Curator", platform: "IOS", identifier: id)
+          puts "App ID registered: #{found.identifier}"
+          app = Spaceship::ConnectAPI::App.find(id)
+          puts app ? "App in App Store Connect: #{app.name}" : "App in App Store Connect: not created yet"
+          RUBY
+          ruby fastlane/quietly.rb bundle exec ruby register.rb
+        env:
+          BUNDLE_ID: com.dg21032.curator
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+  session:
+    if: inputs.job == 'session'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env: { RESULTS_BRANCH: curator-results }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: dg21032/curator, ref: main, persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - run: (brew install xcodegen || (sleep 30; brew install xcodegen))
+      - id: work
+        run: bash tools/mac_session.sh
+        env: { RESULTS_TOKEN: "${{ github.token }}" }
+      - if: steps.work.outputs.release == 'true'
+        uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      # Only this step can see the App Store Connect key.
+      - id: upload
+        if: steps.work.outputs.release == 'true'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export BUILD_NUMBER=$(( ($(date +%s) - 1767225600) / 60 ))
+          ruby fastlane/quietly.rb bundle exec fastlane beta 2>&1 | tee "$RUNNER_TEMP/upload.log"
+        env:
+          BUNDLE_ID: com.dg21032.curator
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: steps.work.outputs.release == 'true'
+        run: bash tools/mac_session.sh
+        env:
+          RESULTS_TOKEN: ${{ github.token }}
+          UPLOADED_SHA: ${{ steps.work.outputs.sha }}
+          UPLOAD: ${{ steps.upload.outcome }}
+  store:
+    if: inputs.job != 'session' && inputs.job != 'register'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: dg21032/curator, ref: main, persist-credentials: false }
+      - if: contains(fromJSON('["store", "pro"]'), inputs.job)
+        continue-on-error: true # the forms can go in before the pictures exist
+        uses: actions/checkout@v4
+        with: { ref: curator-results, path: results, persist-credentials: false }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - run: ruby fastlane/quietly.rb bundle exec fastlane "$JOB"
+        env:
+          JOB: ${{ inputs.job }}
+          BUNDLE_ID: com.dg21032.curator
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
