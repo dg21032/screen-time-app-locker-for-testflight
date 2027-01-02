@@ -1,1 +1,14 @@
 BUILD OK 15s
+SIMULATOR UP 290s
+PHOTOS MEASURED 504s
+	 Executed 6 tests, with 0 failures (0 unexpected) in 424.870 (424.881) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 424.870 (424.883) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 424.870 (424.897) seconds
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[CuratorUITests.CuratorUITests testASetFromAnAlbum]' passed (72.716 seconds).
+Test Case '-[CuratorUITests.CuratorUITests testASetFromStartToFinish]' passed (160.861 seconds).
+Test Case '-[CuratorUITests.CuratorUITests testASetFromWords]' passed (80.594 seconds).
+Test Case '-[CuratorUITests.CuratorUITests testSetsAreReady]' passed (28.752 seconds).
+Test Case '-[CuratorUITests.CuratorUITests testTheFreePlanCountsSaves]' passed (56.216 seconds).
+Test Case '-[CuratorUITests.CuratorUITests testThePlanForAFeed]' passed (25.731 seconds).
+TESTS DONE 1248s

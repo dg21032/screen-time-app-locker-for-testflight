@@ -1,0 +1,162 @@
+
+Analysis of sampling Curator (pid 23070) every 1 millisecond
+Process:         Curator [23070]
+Path:            /Users/USER/Library/Developer/CoreSimulator/Devices/76F23A9A-4125-41F1-BB30-303F85A79E46/data/Containers/Bundle/Application/8151B94B-65EF-4129-8F34-D8FF79193CA2/Curator.app/Curator
+Load Address:    0x102018000
+Identifier:      com.dg21032.curator
+Version:         1.0 (1)
+Code Type:       ARM64
+Platform:        iOS Simulator
+Parent Process:  launchd_sim [21557]
+Target Type:     live task (Roots Present)
+
+Date/Time:       2027-01-02 07:46:20.192 +0000
+Launch Time:     2027-01-02 07:45:19.122 +0000
+OS Version:      macOS 27.0.1 (26A434)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         108.9M
+Physical footprint (peak):  128.6M
+Idle exit:                  untracked
+----
+
+Call graph:
+    209 Thread_304106   DispatchQueue_1: com.apple.main-thread  (serial)
+    + 209 start  (in dyld) + 6688  [0x102141e80]
+    +   209 start_sim  (in dyld_sim) + 20  [0x10228c3d4]
+    +     209 __debug_main_executable_dylib_entry_point  (in Curator.debug.dylib) + 12  [0x102db8ec0]  CuratorApp.swift:0
+    +       209 static CuratorApp.$main()  (in Curator.debug.dylib) + 40  [0x102db60bc]  /<compiler-generated>:0
+    +         209 static App.main()  (in SwiftUI) + 148  [0x1c9bd073c]
+    +           209 runApp<A>(_:)  (in SwiftUI) + 204  [0x1c9e2db50]
+    +             209 closure #1 in KitRendererCommon(_:)  (in SwiftUI) + 164  [0x1c9e2dcd4]
+    +               209 UIApplicationMain  (in UIKitCore) + 124  [0x1c54ccf30]
+    +                 209 GSEventRunModal  (in GraphicsServices) + 116  [0x21cca89ac]
+    +                   209 _CFRunLoopRunSpecificWithOptions  (in CoreFoundation) + 496  [0x1c01df4d4]
+    +                     209 __CFRunLoopRun  (in CoreFoundation) + 1100  [0x1c01e4674]
+    +                       209 __CFRunLoopServiceMachPort  (in CoreFoundation) + 156  [0x1c01e54a4]
+    +                         209 mach_msg  (in libsystem_kernel.dylib) + 20  [0x10202cedc]
+    +                           209 mach_msg_overwrite  (in libsystem_kernel.dylib) + 484  [0x102034c58]
+    +                             209 mach_msg2_internal  (in libsystem_kernel.dylib) + 72  [0x10203e0e4]
+    +                               209 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x10202cb5c]
+    209 Thread_314633
+    + 209 start_wqthread  (in libsystem_pthread.dylib) + 0  [0x1023f5a74]
+    207 Thread_314423
+    + 207 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    +   207 _pthread_wqthread  (in libsystem_pthread.dylib) + 364  [0x1023f6cc8]
+    +     207 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x10202e68c]
+    206 Thread_314433
+    + 204 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    + ! 204 _pthread_wqthread  (in libsystem_pthread.dylib) + 364  [0x1023f6cc8]
+    + !   204 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x10202e68c]
+    + 2 start_wqthread  (in libsystem_pthread.dylib) + 0  [0x1023f5a74]
+    205 Thread_314315
+    + 203 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    + ! 203 _pthread_wqthread  (in libsystem_pthread.dylib) + 364  [0x1023f6cc8]
+    + !   203 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x10202e68c]
+    + 2 start_wqthread  (in libsystem_pthread.dylib) + 0  [0x1023f5a74]
+    180 Thread_304535
+    + 180 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    +   180 _pthread_wqthread  (in libsystem_pthread.dylib) + 364  [0x1023f6cc8]
+    +     180 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x10202e68c]
+    178 Thread_314312   DispatchQueue_347: models  (concurrent)
+    + 178 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    +   178 _pthread_wqthread  (in libsystem_pthread.dylib) + 228  [0x1023f6c40]
+    +     178 _dispatch_worker_thread2  (in libdispatch.dylib) + 252  [0x1e69defc4]
+    +       178 _dispatch_root_queue_drain  (in libdispatch.dylib) + 328  [0x1e69de5ec]
+    +         178 _dispatch_async_redirect_invoke  (in libdispatch.dylib) + 852  [0x1e69cf290]
+    +           178 _dispatch_continuation_pop  (in libdispatch.dylib) + 776  [0x1e69d0078]
+    +             178 _dispatch_client_callout  (in libdispatch.dylib) + 12  [0x1e69e5fb8]
+    +               178 _dispatch_call_block_and_release  (in libdispatch.dylib) + 24  [0x1e69cb6a0]
+    +                 178 thunk for @escaping @callee_guaranteed @Sendable () -> ()  (in Curator.debug.dylib) + 48  [0x102d2ec54]  /<compiler-generated>:0
+    +                   178 closure #1 in closure #1 in static Analyzer.on<A>(_:_:)  (in Curator.debug.dylib) + 196  [0x102d2eac4]  Analyzer.swift:17
+    +                     178 autoreleasepool<A, B>(invoking:)  (in Curator.debug.dylib) + 124  [0x102d2ebc4]  /<compiler-generated>:0
+    +                       178 partial apply for thunk for @callee_guaranteed () -> (@out A)  (in Curator.debug.dylib) + 44  [0x102d3c3d4]  /<compiler-generated>:0
+    +                         178 thunk for @callee_guaranteed () -> (@out A)  (in Curator.debug.dylib) + 28  [0x102d2eb34]  /<compiler-generated>:0
+    +                           177 closure #1 in static Analyzer.judge(_:_:_:)  (in Curator.debug.dylib) + 792  [0x102d312fc]  Analyzer.swift:41
+    +                           ! 177 static Analyzer.run(_:_:)  (in Curator.debug.dylib) + 832  [0x102d328e0]  Analyzer.swift:116
+    +                           !   177 -[VNImageRequestHandler performRequests:gatheredForensics:error:]  (in Vision) + 176  [0x1e0d94a00]
+    +                           !     177 -[VNRequestPerformer _performRequests:onBehalfOfRequest:inContext:error:]  (in Vision) + 340  [0x1e0d38088]
+    +                           !       177 -[VNRequestPerformer _performOrderedRequests:inContext:error:]  (in Vision) + 732  [0x1e0d39074]
+    +                           !         177 -[VNControlledCapacityTasksQueue dispatchGroupWait:error:]  (in Vision) + 80  [0x1e0bc76d4]
+    +                           !           177 _dispatch_group_wait_slow  (in libdispatch.dylib) + 52  [0x1e69cd4c4]
+    +                           !             177 _dlock_wait  (in libdispatch.dylib) + 52  [0x1e69cd18c]
+    +                           !               177 __ulock_wait  (in libsystem_kernel.dylib) + 8  [0x10202e77c]
+    +                           1 closure #1 in static Analyzer.judge(_:_:_:)  (in Curator.debug.dylib) + 3516  [0x102d31da0]  Analyzer.swift:64
+    +                             1 static Topic.numbers(_:)  (in Curator.debug.dylib) + 360  [0x103024b6c]  Topic.swift:36
+    +                               1 Collection.first.getter  (in libswiftCore.dylib) + 396  [0x1c16baa4c]
+    +                                 1 swift::metadataimpl::ValueWitnesses<swift::metadataimpl::ObjCRetainableBox>::initializeWithCopy(swift::OpaqueValue*, swift::OpaqueValue*, swift::TargetMetadata<swift::InProcess> const*)  (in libswiftCore.dylib) + 24  [0x1c15d9794]
+    +                                   1 objc_retain_x8  (in libobjc.A.dylib) + 56  [0x1c00761e0]
+    169 Thread_314727   DispatchQueue_347: models  (concurrent)
+    + 169 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    +   169 _pthread_wqthread  (in libsystem_pthread.dylib) + 228  [0x1023f6c40]
+    +     169 _dispatch_worker_thread2  (in libdispatch.dylib) + 252  [0x1e69defc4]
+    +       169 _dispatch_root_queue_drain  (in libdispatch.dylib) + 328  [0x1e69de5ec]
+    +         169 _dispatch_async_redirect_invoke  (in libdispatch.dylib) + 852  [0x1e69cf290]
+    +           169 _dispatch_continuation_pop  (in libdispatch.dylib) + 776  [0x1e69d0078]
+    +             169 _dispatch_client_callout  (in libdispatch.dylib) + 12  [0x1e69e5fb8]
+    +               169 _dispatch_call_block_and_release  (in libdispatch.dylib) + 24  [0x1e69cb6a0]
+    +                 169 thunk for @escaping @callee_guaranteed @Sendable () -> ()  (in Curator.debug.dylib) + 48  [0x102d2ec54]  /<compiler-generated>:0
+    +                   169 closure #1 in closure #1 in static Analyzer.on<A>(_:_:)  (in Curator.debug.dylib) + 196  [0x102d2eac4]  Analyzer.swift:17
+    +                     169 autoreleasepool<A, B>(invoking:)  (in Curator.debug.dylib) + 124  [0x102d2ebc4]  /<compiler-generated>:0
+    +                       169 partial apply for thunk for @callee_guaranteed () -> (@out A)  (in Curator.debug.dylib) + 44  [0x102d3c3d4]  /<compiler-generated>:0
+    +                         169 thunk for @callee_guaranteed () -> (@out A)  (in Curator.debug.dylib) + 28  [0x102d2eb34]  /<compiler-generated>:0
+    +                           169 closure #1 in static Analyzer.judge(_:_:_:)  (in Curator.debug.dylib) + 792  [0x102d312fc]  Analyzer.swift:41
+    +                             169 static Analyzer.run(_:_:)  (in Curator.debug.dylib) + 832  [0x102d328e0]  Analyzer.swift:116
+    +                               169 -[VNImageRequestHandler performRequests:gatheredForensics:error:]  (in Vision) + 176  [0x1e0d94a00]
+    +                                 169 -[VNRequestPerformer _performRequests:onBehalfOfRequest:inContext:error:]  (in Vision) + 340  [0x1e0d38088]
+    +                                   169 -[VNRequestPerformer _performOrderedRequests:inContext:error:]  (in Vision) + 732  [0x1e0d39074]
+    +                                     169 -[VNControlledCapacityTasksQueue dispatchGroupWait:error:]  (in Vision) + 80  [0x1e0bc76d4]
+    +                                       169 _dispatch_group_wait_slow  (in libdispatch.dylib) + 52  [0x1e69cd4c4]
+    +                                         169 _dlock_wait  (in libdispatch.dylib) + 52  [0x1e69cd18c]
+    +                                           169 __ulock_wait  (in libsystem_kernel.dylib) + 8  [0x10202e77c]
+    163 Thread_306643
+    + 162 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    + ! 162 _pthread_wqthread  (in libsystem_pthread.dylib) + 364  [0x1023f6cc8]
+    + !   162 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x10202e68c]
+    + 1 start_wqthread  (in libsystem_pthread.dylib) + 0  [0x1023f5a74]
+    149 Thread_<multiple>   DispatchQueue_366: com.apple.VN.detectorSyncTasksQueue.VNCoreSceneUnderstandingDetector  (serial)
+    + 149 start_wqthread  (in libsystem_pthread.dylib) + 8  [0x1023f5a7c]
+    +   149 _pthread_wqthread  (in libsystem_pthread.dylib) + 228  [0x1023f6c40]
+    +     149 _dispatch_worker_thread2  (in libdispatch.dylib) + 252  [0x1e69defc4]
+    +       149 _dispatch_root_queue_drain  (in libdispatch.dylib) + 328  [0x1e69de5ec]
+    +         143 _dispatch_async_redirect_invoke  (in libdispatch.dylib) + 852  [0x1e69cf290]
+    +         ! 143 _dispatch_continuation_pop  (in libdispatch.dylib) + 868  [0x1e69d00d4]
+    +         !   143 _dispatch_client_callout  (in libdispatch.dylib) + 12  [0x1e69e5fb8]
+    +         !     143 _dispatch_block_async_invoke2  (in libdispatch.dylib) + 104  [0x1e69db5ec]
+    +         !       143 __73-[VNRequest performInContextAsync:asyncDispatchQueue:asyncDispatchGroup:]_block_invoke  (in Vision) + 124  [0x1e0bc14e4]
+    +         !         143 -[VNRequest performInContext:error:]  (in Vision) + 592  [0x1e0bc17f8]
+    +         !           143 -[VNCoreSceneUnderstandingCompoundRequest internalPerformRevision:inContext:error:]  (in Vision) + 256  [0x1e0d5b55c]
+    +         !             143 -[VNDetector processUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]  (in Vision) + 296  [0x1e0c62778]
+    +         !               143 VNExecuteBlock  (in Vision) + 72  [0x1e0be8408]
+    +         !                 143 __111-[VNDetector processUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke  (in Vision) + 120  [0x1e0c628f4]
+    +         !                   143 -[VNCoreSceneUnderstandingDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]  (in Vision) + 816  [0x1e0cf1bbc]
+    +         !                     143 -[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]  (in Vision) + 524  [0x1e0c62bfc]
+    +         !                       143 _dispatch_block_invoke_direct  (in libdispatch.dylib) + 376  [0x1e69d060c]
+    +         !                         143 _dispatch_client_callout  (in libdispatch.dylib) + 12  [0x1e69e5fb8]
+    +         !                           143 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke_3  (in Vision) + 228  [0x1e0c63100]
+    +         !                             143 VNExecuteBlock  (in Vision) + 72  [0x1e0be8408]
+    +         !                               143 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke_4  (in Vision) + 284  [0x1e0c633c0]
+    +         !                                 143 +[VNDetector runSuccessReportingBlockSynchronously:detector:qosClass:error:]  (in Vision) + 276  [0x1e0c63cc8]
+    +         !                                   143 -[VNControlledCapacityTasksQueue dispatchSyncByPreservingQueueCapacity:]  (in Vision) + 56  [0x1e0bc766c]
+    +         !                                     143 _dispatch_sync_block_with_privdata  (in libdispatch.dylib) + 548  [0x1e69d2004]
+    +         !                                       143 _dispatch_sync_f_slow  (in libdispatch.dylib) + 192  [0x1e69db958]
+    +         !                                         143 _dispatch_sync_invoke_and_complete_recurse  (in libdispatch.dylib) + 96  [0x1e69dc044]
+    +         !                                           143 _dispatch_client_callout  (in libdispatch.dylib) + 12  [0x1e69e5fb8]
+    +         !                                             143 _dispatch_block_sync_invoke  (in libdispatch.dylib) + 252  [0x1e69d0884]
+    +         !                                               143 __76+[VNDetector runSuccessReportingBlockSynchronously:detector:qosClass:error:]_block_invoke  (in Vision) + 52  [0x1e0c63dbc]
+    +         !                                                 143 VNExecuteBlock  (in Vision) + 72  [0x1e0be8408]
+    +         !                                                   143 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke_5  (in Vision) + 128  [0x1e0c63504]
+    +         !                                                     143 -[VNCoreSceneUnderstandingDetector processRegionOfInterest:croppedPixelBuffer:options:qosClass:warningRecorder:error:progressHandler:]  (in Vision) + 256  [0x1e0cf2f04]
+ %CPU COMM
+ 69.7 /Users/runner/Library/Developer/CoreSimulator/Devices/76F23A9A-4125-41F1-BB30-303F85A79E46/data/Containers/Bundle/Application/8151B94B-65EF-4129-8F34-D8FF79193CA2/Curator.app/Curator
+ 18.3 /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.HZwkdB/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/diagnosticd
+ 13.7 /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.HZwkdB/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/PrivateFrameworks/ApplePushService.framework/apsd
+ 12.1 /usr/libexec/diagnosticd
+ 12.0 /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/provjobd2960297558
+  3.1 /System/Library/CoreServices/diagnosticservicesd
+  2.1 /usr/sbin/mDNSResponder
+  1.2 /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.HZwkdB/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/trustd
+  1.1 /usr/sbin/spindump
+  0.9 /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.HZwkdB/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/securityd
+  0.8 /System/Library/PrivateFrameworks/iCloudDriveCore.framework/Versions/A/Support/bird
