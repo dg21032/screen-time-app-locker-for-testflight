@@ -12,3 +12,5 @@ Test Case '-[CuratorUITests.CuratorUITests testSetsAreReady]' passed (28.752 sec
 Test Case '-[CuratorUITests.CuratorUITests testTheFreePlanCountsSaves]' passed (56.216 seconds).
 Test Case '-[CuratorUITests.CuratorUITests testThePlanForAFeed]' passed (25.731 seconds).
 TESTS DONE 1248s
+DUO DONE 1984s
+ALL DONE
